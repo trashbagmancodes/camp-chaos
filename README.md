@@ -1,0 +1,122 @@
+# CAMP CHAOS — Tactical-ish Warfare
+
+A semi-comedic, realistic-ish 3D online PvP arena shooter for the browser. Free-for-all lobbies, 21 guns, rocket jumps, jump pads, 3 maps, bots, and a cosmetic shop. No external assets: every model, texture and sound is generated at runtime.
+
+## Play right now
+
+- **Online (hosted):** run the server and open `http://localhost:3000` (or your Railway URL). Share the link with friends — lobbies show up for everyone.
+- **Single file:** open `CampChaos-Standalone.html` in a modern desktop browser (Chrome, Edge, Firefox). It runs offline against bots with local save data. Online lobbies need the hosted version.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| `W` `A` `S` `D` | Move |
+| Mouse | Aim |
+| Left mouse | Fire |
+| Right mouse | Aim down sights (snipers get a scope) |
+| `Q` or middle mouse | Alt-fire (each gun's special mechanic) |
+| `Space` | Jump |
+| `Shift` | Sprint |
+| `R` | Reload |
+| `E` | Swap your held pickup for the one under you |
+| `Tab` (hold) | Scoreboard |
+| `Esc` | Pause / release mouse |
+
+**Tricks:** fire an RPG-9 Ironclad, M79B or MGL-6 at your feet to rocket-jump (RPG-9 close shots hurt you too). Orange jump pads launch you onto roofs and towers where the best guns sit. Walking over a pedestal picks the gun up; if you already hold a pickup, press `E`. Press `Q` for alt-fire — seven guns have their own special trick.
+
+## What is in the box
+
+- **21 unique guns:** the crappy starter Junkr-40 (weak, wobbly, unlimited reserve) plus 20 map pickups from Common to Insane — assault rifles, carbines, SMGs, shotguns, snipers, DMRs, LMGs, grenade launchers and rocket launchers. Every gun has its own mechanic: zero-recoil bursts, wall-piercing rounds, bouncing and splitting grenades, lock-on seekers, curving headshots, dodge dashes, ammo-refilling kills, slowing near misses, bracing recoil, knockback slams and more. Seven guns also have a `Q` alt-fire.
+
+| Gun | Class | Special mechanic | Alt-fire (`Q`) |
+| --- | --- | --- | --- |
+| Junkr-40 (M4) | AR | Weak, wobbly default rifle; low damage | — |
+| M716 (HK416) | AR | First 3 shots of each mag have zero recoil | — |
+| AK-9 Sabre (AK-74) | AR | Bullets pierce thin walls | — |
+| M4A6 (M4A1) | AR | — | Tight 3-round burst |
+| MGL-6 (Milkor MGL) | Grenade launcher | — | Shell splits into 3 mini grenades |
+| M79B (M79) | Grenade launcher | Grenades bounce off walls 3 times | — |
+| RPG-9 Ironclad (RPG-7) | Rocket launcher | Fast reload; close shots hurt you too | — |
+| AT-7 (AT4) | Rocket launcher | — | Locks a target and fires seekers |
+| G36K Stinger (G36C) | Carbine | Fastest reload and quickest gun swap | — |
+| AK-9U (AKS-74U) | Carbine | No accuracy loss while sprinting | — |
+| M82A2 Longfire (Barrett) | Sniper | Shots punch through thin cover | — |
+| AM-9 (AWM) | Sniper | — | Curving-to-headshot bullet; slower rechamber |
+| M14E7 Falcon (M14 EBR) | DMR | Second hit on the same target does bonus damage | — |
+| SVD-2 (Dragunov) | DMR | Marks the enemy you hit for 3 seconds | — |
+| UZ-9 Wasp (Uzi) | SMG | ROF doubles after holding trigger 1s; worse accuracy | — |
+| KR-11 (KRISS Vector) | SMG | — | Quick dodge dash; costs ammo |
+| M1A3 Trapper (Thompson) | SMG | Kills refill 25% of the magazine | — |
+| M60E6 (M60) | LMG | Near misses slow the enemy | — |
+| MG-39 Bulwark (MG42) | LMG | Stand still 1s to remove recoil | — |
+| DB-30k (Double barrel) | Shotgun | — | Fires both barrels; huge knockback if not an instakill |
+| AA-14 Sledge (AA-12) | Shotgun | — | Knockback slam at point-blank range |
+
+- **3 maps:** FOB Dustbowl (desert outpost, golden hour), Frostbite Ridge (alpine depot, daylight), Neon Docks (rainy harbour, night).
+- **Online:** lobby browser, create/join lobby with a 4-letter code, host settings (map, 0–8 bots, kill target 15/25/40), 8-second countdown, 10 humans per room, 30 Hz server simulation, rematches.
+- **Offline:** Field Exercise against bots on any map, full HUD, pause, results and coin rewards. Saves to `localStorage`.
+- **Shop (Armory):** 9 uniforms, 7 headgear items, 6 gun charms, 6 tracer colours. Live 3D operator preview. Cosmetics only.
+- **Rewards:** 25 credits for playing, 8 per kill, 160 for winning, +40 for reaching the kill target.
+- **Match rules:** free-for-all, first to the kill target or highest kills after 5:00. 1.6 s spawn protection. Pickups respawn on a cooldown (12–45 s by rarity).
+
+## Run locally
+
+Needs Node.js 18+.
+
+```bash
+npm install
+npm run build     # bundles the client into public/index.html
+npm start         # http://localhost:3000
+```
+
+`npm run validate` runs the map sanity checks. `npm run build` is only needed after changing files in `src/` or `shared/`.
+
+## Deploy to Railway
+
+1. Create a new Railway project and choose **Deploy from repo** or upload this folder (or use the Railway CLI: `railway up` from inside the unzipped folder).
+2. Railway reads `railway.json`:
+   - builder: Nixpacks (`npm ci` / `npm install`, then `npm start`)
+   - start command: `npm start`
+   - health check: `/health`
+3. Railway sets `PORT` automatically; the server listens on `0.0.0.0:$PORT` and serves HTTP + WebSocket (`/ws`) on the same port.
+4. Open the generated domain, enable **Public Networking** if Railway asks, and share the URL.
+
+`public/index.html` is already built and included, so the deploy does not need a build step. If you want Railway to rebuild on deploy, add `npm run build` as a build command; `esbuild` is in devDependencies for that.
+
+### Environment variables
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `3000` | HTTP + WebSocket port (Railway sets this) |
+| `DATA_DIR` | `./data` | Folder for `profiles.json` (coins, owned items, equipped loadout) |
+
+**Note on saves:** profiles are stored in `DATA_DIR/profiles.json` on the local filesystem. On Railway, attach a volume mounted at `/data` and set `DATA_DIR=/data` if you want purchases and credits to survive redeploys. Without a volume, profiles reset when the container is replaced. Identity is a random player id kept in the browser's `localStorage` — no passwords, no accounts.
+
+## Project layout
+
+```
+server.js              HTTP + WebSocket server, lobbies, profiles, rewards, static client
+shared/                Code used by both server and browser
+  sim.js               Authoritative game simulation (movement, guns, bots, events, snapshots)
+  weapons.js           21 weapon definitions
+  cosmetics.js         Shop catalogue
+  maps.js              3 maps: blocks, spawns, pickups, jump pads, nav points
+src/                   Browser client
+  main.js              Menu, lobbies, networking, armory, field manual
+  game.js              In-match loop: input, camera, interpolation, HUD, effects, results
+  world.js, env*.js    Textured arenas, props, sky, lighting, themes
+  soldier.js, guns.js  Procedural soldier and weapon models
+  textures.js, fx.js, audio.js, hud.js, styles.css
+build.mjs              Bundles everything into a single HTML file
+public/index.html      Built client served by server.js
+CampChaos-Standalone.html  Same single file for opening directly in a browser
+railway.json           Railway deploy config
+```
+
+## Notes and limits
+
+- Built and tuned for desktop browsers with mouse + keyboard. No touch controls.
+- Requires WebGL 2. If the 3D view fails to start, update your browser or enable hardware acceleration.
+- No chat, accounts, anti-cheat or persistent leaderboards. Lobby and match state live in server memory; rooms close when empty.
+- Match duration is 5 minutes; kill target choices are 15, 25 and 40.

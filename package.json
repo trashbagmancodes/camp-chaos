@@ -1,0 +1,22 @@
+{
+  "name": "camp-chaos",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CAMP CHAOS — tactical-ish online PvP arena shooter",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "build": "node build.mjs",
+    "validate": "node tools/validate-maps.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "three": "0.170.0",
+    "ws": "8.18.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.0"
+  }
+}

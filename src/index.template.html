@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="CAMP CHAOS — a semi-comedic tactical-ish 3D online PvP arena shooter.">
+<title>CAMP CHAOS — Tactical-ish Warfare</title>
+<style>/*__CSS__*/</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="menu">
+  <header id="m-head">
+    <div class="brand">
+      <div class="brand-mark"><b>CC</b></div>
+      <div>
+        <h1>CAMP <span>CHAOS</span></h1>
+        <p>TACTICAL-ISH WARFARE</p>
+      </div>
+    </div>
+    <nav id="tabs">
+      <button class="tab active" data-tab="play">DEPLOY</button>
+      <button class="tab" data-tab="armory">ARMORY</button>
+      <button class="tab" data-tab="briefing">FIELD MANUAL</button>
+    </nav>
+    <div class="head-right">
+      <div class="callsign-box">
+        <label for="callsign">CALLSIGN</label>
+        <input id="callsign" maxlength="18" spellcheck="false" autocomplete="off" placeholder="RECRUIT">
+      </div>
+      <div class="coin-chip"><span>CREDITS</span><b id="coin-count">650</b></div>
+    </div>
+  </header>
+
+  <main id="m-body">
+    <section class="pane" id="pane-play">
+      <div class="play-grid">
+        <div class="panel" id="online-panel"></div>
+        <div class="panel offline-panel">
+          <div class="eyebrow">SOLO / PRACTICE</div>
+          <h2>FIELD <em>EXERCISE</em></h2>
+          <p class="lede">Warm up against bots on any map. Works with no internet at all — even straight from the single HTML file.</p>
+          <div class="field-block">
+            <span class="lbl">Battlefield</span>
+            <div class="map-choices" id="off-maps"></div>
+          </div>
+          <div class="field-block">
+            <span class="lbl">Bots</span>
+            <div class="field-row"><input type="range" id="off-bots" min="0" max="8" step="1" value="5"><span class="field-val" id="off-bots-val">5</span></div>
+          </div>
+          <div class="field-block">
+            <span class="lbl">Kill target</span>
+            <div class="seg" id="off-kills">
+              <button class="seg-btn" data-kills="15">FIRST TO 15</button>
+              <button class="seg-btn active" data-kills="25">FIRST TO 25</button>
+              <button class="seg-btn" data-kills="40">FIRST TO 40</button>
+            </div>
+          </div>
+          <div class="deploy-row">
+            <button class="btn btn-primary btn-big" id="btn-offline">DEPLOY SOLO</button>
+            <div class="field-note">No download, no queue. Hit <b>BOOTS ON THE GROUND</b>, then click the screen to capture your mouse. Press <b>ESC</b> to pause.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pane hidden" id="pane-armory">
+      <div class="armory-grid">
+        <aside class="armory-side">
+          <div class="preview-box">
+            <canvas id="armory-preview" width="360" height="440"></canvas>
+            <div class="preview-veil"></div>
+            <div class="preview-tag">LIVE PREVIEW · YOUR OPERATOR</div>
+          </div>
+          <div class="loadout-list" id="loadout-list"></div>
+        </aside>
+        <div class="shop-main">
+          <div class="shop-head">
+            <div>
+              <h2>THE QUARTERMASTER</h2>
+              <p>Cosmetic upgrades only. Win matches to earn credits. Look suspicious while doing it.</p>
+            </div>
+            <div class="shop-wallet"><span>CREDITS</span><b id="shop-coins">650</b></div>
+          </div>
+          <div class="shop-tabs" id="shop-tabs"></div>
+          <div class="shop-group-desc" id="shop-group-desc"></div>
+          <div class="shop-grid" id="shop-grid"></div>
+          <div class="shop-note" id="shop-note"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pane hidden" id="pane-briefing">
+      <div class="manual-grid" id="manual-body"></div>
+    </section>
+  </main>
+
+  <footer id="m-foot">
+    <span id="foot-status">OFFLINE READY</span>
+    <span class="foot-spacer"></span>
+    <span class="foot-ctl">MOUSE SENS <input type="range" id="sens" min="0.4" max="2.2" step="0.05" value="1"><b id="sens-val">1.00</b></span>
+    <button class="foot-btn" id="btn-mute">SOUND: ON</button>
+    <span style="opacity:.65">CAMP CHAOS v1.0 · 21 GUNS · 3 MAPS</span>
+  </footer>
+</div>
+
+<div id="hud" class="hidden"></div>
+<div id="game-modal" class="hidden"></div>
+<div id="toasts"></div>
+<script>/*__JS__*/</script>
+</body>
+</html>
