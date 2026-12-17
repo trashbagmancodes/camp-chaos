@@ -1,6 +1,6 @@
 // CAMP CHAOS — authoritative game simulation. Runs on the server for online rooms,
 // and inside the browser for offline matches in the single-file build.
-import { getMap, BOUNDS } from './maps.js';
+import { getMap, BOUNDS, MAP_COUNT } from './maps.js';
 import { getWeapon, DEFAULT_WEAPON, RARITY } from './weapons.js';
 import { normalizeEquipped, botLook } from './cosmetics.js';
 
@@ -13,6 +13,28 @@ const R = PLAYER.radius;
 const H = PLAYER.height;
 const EYE = PLAYER.eye;
 const TICK_CAP = 0.05;
+
+// Shoulder offset of the centre-screen aim point. It eases from hip to ADS so the eye never snaps.
+export const AIM = { hipSide: 0.72, adsSide: 0.55, hipUp: 0.32, adsUp: 0.24, blend: 13, edge: 0.12, bodySide: 0.26 };
+export function aimOffsets(adsT) {
+  const m = clamp(adsT || 0, 0, 1);
+  return { sh: AIM.hipSide + (AIM.adsSide - AIM.hipSide) * m, up: AIM.hipUp + (AIM.adsUp - AIM.hipUp) * m };
+}
+// World point the centre-screen ray runs through. Server shots and both client cameras use this.
+// If the shoulder point sits inside cover right beside the player, it falls back towards the body.
+export function aimOriginAt(map, x, y, z, yaw, pitch, adsT = 0) {
+  const { sh, up } = aimOffsets(adsT);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch), sy = Math.sin(yaw), cy = Math.cos(yaw);
+  const y1 = up * cp, z1 = up * sp;
+  const ox = x + sh * cy + z1 * sy, oy = y + EYE + y1, oz = z - sh * sy + z1 * cy;
+  const e = AIM.edge;
+  for (const b of map.boxes) {
+    if (ox > b.minX - e && ox < b.maxX + e && oy > b.minY - 0.05 && oy < b.maxY + 0.05 && oz > b.minZ - e && oz < b.maxZ + e) {
+      return [x + AIM.bodySide * cy, oy, z - AIM.bodySide * sy];
+    }
+  }
+  return [ox, oy, oz];
+}
 
 const BOT_NAMES = [
   'Sgt. Snooze', 'Capt. Obvious', 'Major Munch', 'Lt. Leftfoot', 'Pvt. Pile', 'Cpl. Chaos',
@@ -80,7 +102,7 @@ export function rayBox(ox, oy, oz, dx, dy, dz, minX, minY, minZ, maxX, maxY, max
 
 export class GameSim {
   constructor(opts = {}) {
-    this.mapId = clamp(Math.round(opts.mapId ?? 0), 0, 2);
+    this.mapId = clamp(Math.round(opts.mapId ?? 0), 0, MAP_COUNT - 1);
     this.map = getMap(this.mapId);
     this.duration = opts.duration ?? 300;
     this.targetKills = opts.targetKills ?? 25;
@@ -122,7 +144,7 @@ export class GameSim {
       pendingReloadAt: 0, chamberUntil: 0, altReadyAt: 0, dashUntil: 0,
       magShots: 0, triggerHold: 0, wobble: 0, stillTime: 0, falconTarget: null, falconAt: -99,
       markedUntil: 0, markedBy: null,
-      onGround: true, padCooldown: 0, padLock: null, slowUntil: 0, protectedUntil: 0,
+      onGround: true, padCooldown: 0, padLock: null, slowUntil: 0, protectedUntil: 0, adsT: 0,
       respawnAt: 0, lastHitBy: null, lastHitAt: -99,
       input: defaultInput(),
       _prevFire: false, _prevReload: false, _prevUse: false, _prevAlt: false,
@@ -183,7 +205,7 @@ export class GameSim {
     e.magShots = 0; e.triggerHold = 0; e.wobble = 0; e.stillTime = 0; e.falconTarget = null; e.falconAt = -99;
     e.markedUntil = 0; e.markedBy = null;
     e.lastHitBy = null; e.lastHitAt = -99;
-    e.onGround = true; e.streak = 0;
+    e.onGround = true; e.streak = 0; e.adsT = 0;
     e.protectedUntil = this.now + (initial ? 0.8 : 1.6);
     e._prevFire = false; e._prevReload = false; e._prevUse = false; e._prevAlt = false;
     e.input.fire = false; e.input.jump = false; e.input.use = false; e.input.reload = false; e.input.alt = false;
@@ -394,6 +416,7 @@ export class GameSim {
     // Aim comes straight from the input for humans; bots already wrote it.
     e.yaw = e.input.yaw;
     e.pitch = clamp(e.input.pitch, -1.45, 1.45);
+    e.adsT = (e.adsT || 0) + ((e.input.ads ? 1 : 0) - (e.adsT || 0)) * Math.min(1, AIM.blend * dt);
 
     // Manual reload edge
     if (e.input.reload && !e._prevReload) this.startReload(e);
@@ -846,13 +869,10 @@ export class GameSim {
     return [-sy * cp, sp, -cy * cp];
   }
 
-  // The third-person camera sits over the right shoulder, so the centre-screen ray runs
-  // through a point offset from the head. Server aim and client camera share these offsets.
+  // The camera sits over the right shoulder, so the centre-screen ray runs through a point
+  // offset from the head. Server aim and the client camera share the same helper.
   aimOrigin(e) {
-    const sh = e.input.ads ? 0.55 : 0.72, up = e.input.ads ? 0.24 : 0.32;
-    const cp = Math.cos(e.pitch), sp = Math.sin(e.pitch), sy = Math.sin(e.yaw), cy = Math.cos(e.yaw);
-    const y1 = up * cp, z1 = up * sp;
-    return [e.x + sh * cy + z1 * sy, e.y + EYE + y1, e.z - sh * sy + z1 * cy];
+    return aimOriginAt(this.map, e.x, e.y, e.z, e.yaw, e.pitch, e.adsT || 0);
   }
 
   fireOne(e, w, opts = {}) {

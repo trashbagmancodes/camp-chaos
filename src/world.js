@@ -13,7 +13,7 @@ const CONTAINER_COLORS = {
 const MAT_DENSITY = {
   concrete: 0.26, sandwall: 0.3, snowwall: 0.3, darkwall: 0.3, metal: 0.32, wood: 0.55, brick: 0.5,
   ice: 0.55, roof: 0.28, snowroof: 0.28, roofdark: 0.28, sandbag: 0.48, hazard: 0.9, plaster: 0.3,
-  container: 0.52,
+  hedge: 0.42, clubwall: 0.3, roofclub: 0.34, pool: 0.3, container: 0.52,
 };
 
 function scaleUV(geo, w, h, d, density) {

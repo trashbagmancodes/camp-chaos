@@ -2,6 +2,7 @@
 import { MAP_WEAPONS } from './weapons.js';
 
 export const BOUNDS = 49;
+export const MAP_COUNT = 5;
 
 const SIDE_VEC = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 
@@ -148,7 +149,7 @@ function buildDustbowl() {
   const m = makeDef({
     id: 0, name: 'FOB Dustbowl', short: 'DUSTBOWL', theme: 'desert', bounds: BOUNDS,
     subtitle: 'Forward Operating Base · Grid 7G · 41°C, feels like "why"',
-    blurb: 'Container yard, a command post and a watchtower. The long lanes belong to snipers and rocket jumpers. Good luck.',
+    blurb: 'A packed outpost of sheds, containers and alleys. Tight sightlines, heavy cover, and a watchtower over it all.',
     sky: { top: '#2a5b8f', mid: '#f0a25e', bottom: '#ffd79a', fog: '#e9ae78', fogNear: 55, fogFar: 190, sun: '#fff0c2' },
   });
   m.perimeter('sandwall', 3.6);
@@ -186,6 +187,33 @@ function buildDustbowl() {
   m.crateStack(-42, -30, 2);
   m.sandbags(10, 20, 'v', 3.2);
 
+  // Extra cover and buildings: break the long lanes into tight alleys and courtyards.
+  m.building({ x: -22, z: 36, w: 10, d: 7, h: 3.4, mat: 'wood', roof: 'roof', doors: { s: 0, e: 0 }, windows: true });
+  m.building({ x: 17, z: 17, w: 8, d: 6, h: 3.4, mat: 'concrete', roof: 'roof', doors: { e: 0, w: 0 }, windows: true });
+  m.building({ x: 23, z: -40, w: 11, d: 7, h: 3.5, mat: 'brick', roof: 'roof', doors: { s: 0, e: 0 }, windows: true });
+  m.building({ x: -4, z: -39, w: 8, d: 6.5, h: 3.3, mat: 'concrete', roof: 'roof', doors: { e: 0, s: 0 }, windows: true });
+  m.building({ x: 42, z: 25, w: 8, d: 7, h: 3.4, mat: 'metal', roof: 'roof', doors: { w: 0, n: 0 }, windows: true });
+  m.building({ x: -42, z: -6, w: 8, d: 8, h: 3.4, mat: 'concrete', roof: 'roof', doors: { e: 0, s: 0 }, windows: true });
+  m.container(20, -24, 'container_blue', 'h', 0);
+  m.container(44, -26, 'container_green', 'h', 0);
+  m.container(42, -34, 'container_red', 'v', 0);
+  m.container(-16, -8, 'container_rust', 'v', 0);
+  m.container(-43, 14, 'container_teal', 'v', 0);
+  m.container(4, 28, 'container_yellow', 'h', 0);
+  m.container(38, -2, 'container_red', 'v', 0);
+  m.container(36, 8, 'container_orange', 'h', 0);
+  m.sandbags(28, 3, 'h', 4.0);
+  m.sandbags(20, 33, 'v', 4.0);
+  m.barrier(21, -32, 'v');   // clear of the barracks door
+  m.barrier(-14, 30, 'h');
+  m.barrier(8, -22, 'h');
+  m.barrier(44, 17, 'v');
+  m.crateStack(-11, -31, 2); // clear of the checkpoint door
+  m.crateStack(24, -20, 1);
+  m.crateStack(36, 31, 1);
+  m.crateStack(-36, 18, 2);
+  m.crateStack(-20, -32, 1);
+
   // Jump pads
   m.pad(-16, -37, 0, -13.04, 9.75, 18.0);    // onto the stacked container roof
   m.pad(36.7, -24, 0, -6.15, -7.34, 19.5);   // onto the watchtower
@@ -211,8 +239,9 @@ function buildDustbowl() {
   m.pickups.push(...spots.map(([gun, x, z, y]) => ({ gun, x, z, y })));
 
   // Navigation points for bots
-  m.arena([-40, 12], [-22, 8], [-10, 22], [8, 22], [24, 20], [40, 0], [40, 28], [24, -24],
-    [10, -20], [6, -36], [-8, -32], [-12, -15], [-38, 15], [-10, 34], [26, 30], [-34, 48 - 4]);
+  m.arena([-40, 12], [-22, 8], [-10, 22], [8, 22], [24, 20], [42, 2], [35, 36], [25, -24],
+    [10, -20], [6, -36], [-8, -32], [-12, -15], [-38, 15], [-10, 34], [26, 30], [-34, 44],
+    [-46, 32], [44, 10], [30, 12], [-30, -6], [-28, -36], [0, 14], [12, 4], [-4, 44], [37, -13]);
 
   // Signs
   m.sign({ x: 0, y: 4.62, z: -0.38, ry: 0, w: 5.8, h: 0.95, text: 'FOB DUSTBOWL', sub: 'HQ · 3RD CHAIR BATTALION', fg: '#1d1a12', bg: '#d9c08a', accent: '#a33b26', style: 'stencil' });
@@ -240,7 +269,7 @@ function buildFrostbite() {
   const m = makeDef({
     id: 1, name: 'Frostbite Ridge', short: 'FROSTBITE', theme: 'snow', bounds: BOUNDS,
     subtitle: 'Alpine Supply Depot · Elevation 2,140 m · Bring a coat',
-    blurb: 'A central depot, a radar platform and wind-scoured lanes. Snow crunches. Ranking officers still shout.',
+    blurb: 'A central depot, a radar platform and a maze of snow huts, containers and walls. Snow crunches. Ranking officers still shout.',
     sky: { top: '#2f6fb5', mid: '#9fc9e8', bottom: '#e8f4fb', fog: '#d6e8f4', fogNear: 60, fogFar: 210, sun: '#fff8e8' },
   });
   m.perimeter('snowwall', 3.5);
@@ -270,7 +299,7 @@ function buildFrostbite() {
   m.add(16, -14, 2.2, 2.2, 0, 2.2, 'ice', 'iceblock');
   m.add(-14, 12, 2.2, 2.2, 0, 2.2, 'ice', 'iceblock');
   m.crateStack(20, 35, 2);
-  m.crateStack(42, 8, 1);
+  m.crateStack(39, 11, 1);  // beside the fuel office, not in front of its door
   m.barrier(-24, 11, 'h');
   m.barrier(24, 12, 'h');
   m.sandbags(-21, 37, 'h', 4.6, 'snowwall');
@@ -280,6 +309,28 @@ function buildFrostbite() {
   m.sandbags(12, -34, 'h', 4.0, 'snowwall');
   m.crateStack(-6, -40, 1);
   m.barrier(-13, -26, 'v');
+
+  // Extra cover and buildings: turn the open snowfields into tight lanes.
+  m.building({ x: -7, z: -33.5, w: 8.5, d: 6.5, h: 3.4, mat: 'wood', roof: 'snowroof', doors: { s: 0, e: 0 }, windows: true });
+  m.building({ x: 43, z: 1, w: 7, d: 8, h: 3.4, mat: 'metal', roof: 'snowroof', doors: { w: 0, s: 0 }, windows: true });
+  m.building({ x: -24, z: 42, w: 9, d: 5, h: 3.3, mat: 'wood', roof: 'snowroof', doors: { s: 0, e: 0 }, windows: true });
+  m.building({ x: 10, z: 15, w: 8, d: 6.5, h: 3.4, mat: 'wood', roof: 'snowroof', doors: { n: 0, w: 0 }, windows: true });
+  m.building({ x: -41, z: 22, w: 8, d: 8, h: 3.3, mat: 'wood', roof: 'snowroof', doors: { e: 0, n: 0 }, windows: true });
+  m.container(36, -20, 'container_blue', 'v', 0);
+  m.container(-2, 16, 'container_red', 'h', 0);
+  m.container(38, 31.5, 'container_teal', 'v', 0);
+  m.container(-44, 31, 'container_yellow', 'h', 0);
+  m.container(0, -41, 'container_green', 'h', 0);
+  m.container(-31, -37, 'container_rust', 'h', 0);
+  m.crateStack(28, -6, 2);
+  m.crateStack(-30, -4, 2);
+  m.crateStack(13, -30, 1);
+  m.sandbags(30, 4, 'v', 4.0, 'snowwall');
+  m.sandbags(-18, 31, 'v', 4.0, 'snowwall');
+  m.sandbags(20, 24, 'h', 4.0, 'snowwall');
+  m.barrier(-30, -10, 'h');
+  m.barrier(10, -26, 'v');
+  m.barrier(44, -22, 'h');
 
   // Jump pads
   m.pad(19, -22, 0, 9.63, -6.74, 18.5);     // radar platform
@@ -304,8 +355,9 @@ function buildFrostbite() {
   ];
   m.pickups.push(...spots.map(([gun, x, z, y]) => ({ gun, x, z, y })));
 
-  m.arena([-40, 18], [-20, 8], [-14, 32], [-2, 12], [12, 12], [20, 8], [40, 16], [42, 32],
-    [20, -10], [6, -34], [-8, -28], [-22, -24], [-36, -6], [26, 14]);
+  m.arena([-35, 14], [-20, 8], [-14, 32], [-2, 12], [18, 11], [20, 8], [40, 16], [42, 32],
+    [20, -10], [6, -34], [-8, -28], [-22, -24], [-36, -6], [26, 14],
+    [-26, -10], [4, -28], [44, -10], [-12, -14], [28, 38], [-2, 36], [-28, 15]);
 
   m.sign({ x: 0, y: 4.8, z: 6.24, ry: 0, w: 5.8, h: 0.95, text: 'FROSTBITE DEPOT', sub: 'SUPPLY CO. 7 · NO REFUNDS ON ICE', fg: '#16324a', bg: '#e6f1f8', accent: '#2e77b8', style: 'stencil' });
   m.sign({ x: 29, y: 3.88, z: 30.76, ry: 0, w: 4.8, h: 0.85, text: 'ICE FISHING & BAIT', sub: 'HOT COCOA · MOSTLY', fg: '#f7eedb', bg: '#5c3a25', accent: '#e2b25a', style: 'stencil' });
@@ -329,7 +381,7 @@ function buildNeonDocks() {
   const m = makeDef({
     id: 2, name: 'Neon Docks', short: 'NEON DOCKS', theme: 'neon', bounds: BOUNDS,
     subtitle: 'Cargo Terminal 9 · 02:40 · Light rain, heavy paperwork',
-    blurb: 'A brick warehouse, shipping containers and a noodle kiosk that never closes. Neon makes every tracer look cooler.',
+    blurb: 'A brick warehouse, stacked containers, a maze of sheds and a noodle kiosk that never closes. Neon makes every tracer look cooler.',
     sky: { top: '#070a1c', mid: '#1a1a44', bottom: '#4a2a5a', fog: '#111634', fogNear: 42, fogFar: 165, sun: '#9fb8ff' },
   });
   m.perimeter('darkwall', 3.3);
@@ -364,16 +416,42 @@ function buildNeonDocks() {
   m.barrier(-22, -6, 'v');
   m.sandbags(-6, 18, 'h', 3.4, 'darkwall');
 
+  // Extra cover and buildings: cram the docks with sheds, stacks and walls.
+  m.building({ x: 1, z: -37, w: 10, d: 8, h: 3.6, mat: 'brick', roof: 'roofdark', doors: { s: 0, e: 0, w: 0 }, windows: true });
+  m.building({ x: 38, z: -26, w: 9, d: 10, h: 3.6, mat: 'metal', roof: 'roofdark', doors: { w: 0, n: 0 }, windows: true });
+  m.building({ x: 42, z: 23, w: 8, d: 9, h: 3.6, mat: 'brick', roof: 'roofdark', doors: { w: 0, n: 0 }, windows: true });
+  m.building({ x: -14, z: 30, w: 10, d: 5, h: 3.3, mat: 'metal', roof: 'roofdark', doors: { n: 0, e: 0 }, windows: true });
+  m.building({ x: -33, z: 12, w: 10, d: 8, h: 3.5, mat: 'brick', roof: 'roofdark', doors: { n: 0, s: 0 }, windows: true });
+  m.container(18, 24, 'container_teal', 'h', 0);
+  m.container(6, 10, 'container_yellow', 'h', 0);
+  m.container(-16, -22, 'container_blue', 'v', 0);
+  m.container(-22, -32, 'container_rust', 'h', 0);
+  m.container(6, -28, 'container_green', 'h', 0);
+  m.container(34, 14, 'container_orange', 'v', 0);
+  m.container(-39, 34, 'container_red', 'h', 0);
+  m.container(-24, 40, 'container_teal', 'v', 0);
+  m.container(-14, -14, 'container_blue', 'v', 0);
+  m.crateStack(-10, -24, 2);
+  m.crateStack(30, -4, 2);
+  m.crateStack(-45, 16, 1);
+  m.crateStack(36, 31, 1);
+  m.sandbags(26, 15, 'h', 4.0, 'darkwall');
+  m.sandbags(-14, 12, 'v', 3.6, 'darkwall');
+  m.sandbags(-30, -10, 'h', 4.0, 'darkwall');
+  m.barrier(-2, -16, 'v');
+  m.barrier(20, -30, 'h');
+
   // Jump pads
   m.pad(17, -19, 0, 9.63, -9.63, 18.5);     // NE container stack
   m.pad(20, 18, 0, 7.62, 8.573, 17.0);      // kiosk roof
   m.pad(0, 22, 0, 0, 0, 20.0);              // vertical boost, south centre
   m.pad(-18, 19, 0, -9.63, 8.67, 18.5);     // SW container stack
 
+  // The north-west spawn moved from (-6,-45) to (-10,-45) to stay clear of the customs house.
   m.spawnPoints.push(
     { x: 0, z: 43, y: 0, yaw: 0 }, { x: -42, z: 43, y: 0, yaw: 0.6 }, { x: 43, z: 43, y: 0, yaw: -0.6 },
     { x: -45, z: 12, y: 0, yaw: -1.6 }, { x: 45, z: 16, y: 0, yaw: 1.6 }, { x: -44, z: -43, y: 0, yaw: 0.7 },
-    { x: 43, z: -43, y: 0, yaw: -0.7 }, { x: 15, z: -45, y: 0, yaw: 0 }, { x: -6, z: -45, y: 0, yaw: 0 },
+    { x: 43, z: -43, y: 0, yaw: -0.7 }, { x: 15, z: -45, y: 0, yaw: 0 }, { x: -10, z: -45, y: 0, yaw: 0 },
     { x: -13, z: 42, y: 0, yaw: 0.1 }, { x: 32, z: 42, y: 0, yaw: -0.1 }, { x: -34, z: -22, y: 0, yaw: -1.2 },
   );
 
@@ -387,7 +465,8 @@ function buildNeonDocks() {
   m.pickups.push(...spots.map(([gun, x, z, y]) => ({ gun, x, z, y })));
 
   m.arena([-42, -6], [-26, -12], [-18, 5], [-18, 35], [-3, 12], [10, 28], [24, 10], [40, 0],
-    [40, 22], [32, -20], [12, -34], [-6, -30], [-22, -12 - 6], [-34, 30], [36, 38]);
+    [43, 32], [32, -20], [12, -34], [-6, -30], [-22, -18], [-34, 30], [36, 38],
+    [10, 18], [-10, 4], [14, -6], [28, -10], [30, 36], [-28, 36], [-30, -2], [14, 36], [28, -36]);
 
   m.sign({ x: 0, y: 5.02, z: 1.26, ry: 0, w: 6.2, h: 1.0, text: 'PIER 13', sub: 'PORT AUTHORITY · NIGHT SHIFT', fg: '#ffd166', bg: '#120e22', accent: '#ff4d6d', style: 'neon' });
   m.sign({ x: 24.14, y: 3.66, z: 27, ry: -Math.PI / 2, w: 4.4, h: 0.86, text: 'NOODLES 24H', sub: '40% FEWER QUESTIONS', fg: '#ff6bd6', bg: '#160c22', accent: '#4de8ff', style: 'neon' });
@@ -409,7 +488,272 @@ function buildNeonDocks() {
   return m;
 }
 
-const RAW_BUILDERS = [buildDustbowl, buildFrostbite, buildNeonDocks];
+// ============================================================================
+// MAP 4 — WAREHOUSE 13 (industrial storage hall, overcast afternoon)
+// ============================================================================
+function buildWarehouse() {
+  const m = makeDef({
+    id: 3, name: 'Warehouse 13', short: 'WAREHOUSE', theme: 'warehouse', bounds: BOUNDS,
+    subtitle: 'Ironline Storage · Bay 13 · Night shift, no supervisor',
+    blurb: 'A huge warehouse of partition walls, shelf aisles and narrow loading doors. Every room has a chokepoint; the roof bays are the high ground.',
+    sky: { top: '#3a4a5e', mid: '#8294a6', bottom: '#d8c6a8', fog: '#9aa4ac', fogNear: 50, fogFar: 185, sun: '#ffe2bb' },
+  });
+  m.perimeter('darkwall', 3.8);
+
+  // Outer shell: tall steel walls with loading-bay gaps on all four sides.
+  const SH = 7.2;
+  m.wall('x', -38, -40, 40, 0.7, 0, SH, 'metal', [
+    { at: -26, width: 3.6, type: 'door' }, { at: -8, width: 3.2, type: 'door' },
+    { at: 8, width: 3.2, type: 'door' }, { at: 26, width: 3.6, type: 'door' },
+  ]);
+  m.wall('x', 38, -40, 40, 0.7, 0, SH, 'metal', [
+    { at: -26, width: 3.6, type: 'door' }, { at: 0, width: 3.8, type: 'door' },
+    { at: 14, width: 3.4, type: 'door' }, { at: 27, width: 3.6, type: 'door' },
+  ]);
+  m.wall('z', -40, -38, 38, 0.7, 0, SH, 'metal', [
+    { at: -12, width: 4.2, type: 'door' }, { at: 8, width: 3.4, type: 'door' }, { at: 27, width: 3.4, type: 'door' },
+  ]);
+  m.wall('z', 40, -38, 38, 0.7, 0, SH, 'metal', [
+    { at: -20, width: 3.4, type: 'door' }, { at: -2, width: 3.4, type: 'door' },
+    { at: 17, width: 3.6, type: 'door' }, { at: 30, width: 3.4, type: 'door' },
+  ]);
+  // Two roof bays over the side aisles; the centre spine is an open skylight.
+  m.add(-27, 0, 26, 76, SH, 0.4, 'roof', 'roof');
+  m.add(27, 0, 26, 76, SH, 0.4, 'roof', 'roof');
+
+  // West and east bay partition grid: every room opens through narrow doors.
+  const IH = 4.2, IT = 0.5;
+  m.wall('z', -27, -37.6, -24, IT, 0, IH, 'concrete', [{ at: -30, width: 3.0, type: 'door' }]);
+  m.wall('z', -27, -24, -8, IT, 0, IH, 'brick', [{ at: -16, width: 3.0, type: 'door' }]);
+  m.wall('z', -27, -8, 8, IT, 0, IH, 'brick', [{ at: 0, width: 3.0, type: 'door' }]);
+  m.wall('z', -27, 8, 24, IT, 0, IH, 'concrete', [{ at: 16, width: 3.0, type: 'door' }]);
+  m.wall('z', 27, -37.6, -24, IT, 0, IH, 'concrete', [{ at: -31, width: 3.0, type: 'door' }]);
+  m.wall('z', 27, -24, -8, IT, 0, IH, 'brick', [{ at: -16, width: 3.0, type: 'door' }]);
+  m.wall('z', 27, -8, 8, IT, 0, IH, 'brick', [{ at: 0, width: 3.0, type: 'door' }]);
+  m.wall('z', 27, 8, 24, IT, 0, IH, 'concrete', [{ at: 16, width: 3.0, type: 'door' }]);
+  m.wall('z', 27, 24, 37.6, IT, 0, IH, 'brick', [{ at: 31, width: 3.0, type: 'door' }]);
+
+  m.wall('x', -24, -37.6, -14.2, IT, 0, IH, 'brick', [{ at: -34, width: 2.8, type: 'door' }, { at: -20.5, width: 2.8, type: 'door' }]);
+  m.wall('x', -24, 14.2, 37.6, IT, 0, IH, 'brick', [{ at: 20.5, width: 2.8, type: 'door' }, { at: 34, width: 2.8, type: 'door' }]);
+  m.wall('x', -8, -37.6, -14.2, IT, 0, IH, 'concrete', [{ at: -34, width: 2.8, type: 'door' }, { at: -20.5, width: 2.8, type: 'door' }]);
+  m.wall('x', -8, 14.2, 37.6, IT, 0, IH, 'concrete', [{ at: 20.5, width: 2.8, type: 'door' }, { at: 33.5, width: 2.8, type: 'door' }]);
+  m.wall('x', 8, -37.6, -14.2, IT, 0, IH, 'brick', [{ at: -34, width: 2.8, type: 'door' }, { at: -20.5, width: 2.8, type: 'door' }]);
+  m.wall('x', 8, 14.2, 37.6, IT, 0, IH, 'brick', [{ at: 20.5, width: 2.8, type: 'door' }, { at: 34, width: 2.8, type: 'door' }]);
+  // The south-west cross wall stops short, leaving a 6 m side opening beside the spine.
+  m.wall('x', 24, -37.6, -21, IT, 0, IH, 'concrete', [{ at: -34, width: 2.8, type: 'door' }]);
+  m.wall('x', 24, 14.2, 37.6, IT, 0, IH, 'brick', [{ at: 20.5, width: 2.8, type: 'door' }, { at: 33.5, width: 2.8, type: 'door' }]);
+
+  // Centre spine: staggered walls with tight doors and an office cage.
+  m.wall('x', -31, -13.8, 0, IT, 0, IH, 'concrete');
+  m.wall('x', -31, 5, 13.8, IT, 0, IH, 'concrete');
+  m.wall('x', -20, -13.8, 13.8, IT, 0, IH, 'brick', [{ at: -7, width: 2.8, type: 'door' }, { at: 6.5, width: 2.8, type: 'door' }]);
+  m.wall('x', -6, -13.8, 13.8, IT, 0, IH, 'concrete', [{ at: -2.5, width: 2.8, type: 'door' }, { at: 8.5, width: 2.6, type: 'door' }]);
+  m.wall('x', 8, -13.8, 13.8, IT, 0, IH, 'brick', [{ at: 1.5, width: 3.0, type: 'door' }]);
+  m.wall('x', 22, -13.8, 13.8, IT, 0, IH, 'concrete', [{ at: -5, width: 2.8, type: 'door' }, { at: 7, width: 2.8, type: 'door' }]);
+  m.building({ x: 0, z: 15, w: 9, d: 6, h: 3.6, mat: 'brick', roof: 'roof', doors: { n: 0, s: 0 }, windows: false });
+  m.stairsMeet(4.35, 15, 'w', 2.0, 3.92, 'metal');
+
+  // Shelf racks double as extra walls and make narrow stock aisles.
+  m.add(-36, -31, 0.9, 7.2, 0, 3.0, 'metal', 'wall');
+  m.add(-31.5, -31, 0.9, 7.2, 0, 3.0, 'metal', 'wall');
+  m.add(31.5, -31, 0.9, 7.2, 0, 3.0, 'metal', 'wall');
+  m.add(36, -31, 0.9, 7.2, 0, 3.0, 'metal', 'wall');
+  m.add(-33.5, -19.5, 8.6, 0.9, 0, 3.0, 'metal', 'wall');
+  m.add(33.5, -13, 0.9, 6.0, 0, 3.0, 'metal', 'wall');
+  m.add(-35, 20, 7.0, 0.9, 0, 3.0, 'metal', 'wall');
+  m.add(31.5, 19.5, 0.9, 5.0, 0, 3.0, 'metal', 'wall');
+  m.add(36.5, 0, 0.9, 6.0, 0, 3.0, 'metal', 'wall');
+  m.add(-34, 31, 0.9, 6.5, 0, 3.0, 'metal', 'wall');
+  m.add(-23, 31, 0.9, 6.5, 0, 3.0, 'metal', 'wall');
+
+  // Crates, containers and barriers cut the remaining rooms into pieces.
+  m.crateStack(2.5, -31, 2);
+  m.container(-8.5, -26, 'container_red', 'h', 0);
+  m.crateStack(9, -27, 2);
+  m.crateStack(-10, 3, 1);
+  m.barrier(10, 3, 'v');
+  m.container(-8, 33, 'container_orange', 'h', 0);
+  m.crateStack(8, 33, 2);
+  m.crateStack(20.5, 34, 2);
+  m.barrier(35, 28, 'h');
+  m.crateStack(-28.5, 31, 2);
+  m.crateStack(36, 33, 1);
+  // Outside ring cover and loading-dock clutter
+  m.container(-44.3, 10, 'container_teal', 'v', 0);
+  m.container(44.3, -10, 'container_yellow', 'v', 0);
+  m.crateStack(-44.5, 36, 2);
+  m.crateStack(44.5, 38, 1);
+  m.barrier(-14, 44.6, 'h');
+  m.barrier(14, -44.6, 'h');
+  m.crateStack(-28, -44.5, 1);
+  m.sandbags(28, 44.6, 'h', 4.0);
+
+  // Jump pads
+  m.pad(-45, -12, 0, 9.71, 0, 25.0);           // high arc over the west roof edge
+  m.pad(0, 28, 0, 0, -12.89, 17.0);            // south hall onto the office roof
+  m.pad(0, -13, 0, 0, 0, 20.0);                // vertical boost in the centre spine
+
+  // Spawns
+  m.spawnPoints.push(
+    { x: 0, z: 45, y: 0, yaw: 0 }, { x: -36, z: 45, y: 0, yaw: 0.4 }, { x: 36, z: 45, y: 0, yaw: -0.4 },
+    { x: 0, z: -45, y: 0, yaw: 0 }, { x: -36, z: -45, y: 0, yaw: 0.4 }, { x: 36, z: -45, y: 0, yaw: -0.4 },
+    { x: -45, z: 22, y: 0, yaw: -1.4 }, { x: -45, z: -2, y: 0, yaw: -1.5 }, { x: -45, z: -28, y: 0, yaw: -1.6 },
+    { x: 45, z: 22, y: 0, yaw: 1.4 }, { x: 45, z: -2, y: 0, yaw: 1.5 }, { x: 45, z: -28, y: 0, yaw: 1.6 },
+  );
+
+  const spots = [
+    ['m716', 4, 35, 0], ['g36k', -6, -34, 0], ['m4a6', 6, -35, 0], ['aa14', -31, 35, 0],
+    ['db30k', 33, -19, 0], ['m82a2', 0, 15, 3.92], ['m14e7', -31, -14.5, 0], ['m60e6', 24, 4, 0],
+    ['rpg9', -34, 4, 0], ['mgl6', 17.5, -15, 0], ['kr11', -21, 12.5, 0], ['mg39', -23, 4.5, 0],
+    ['m79b', 24, 12, 0], ['uz9', 33.8, -30, 0], ['svd2', -20.5, -12, 0], ['m1a3', 32, 4.5, 0],
+    ['ak9u', -34, 17, 0], ['ak9sabre', 35.5, 13, 0], ['at7', -33.8, -30, 0], ['am9', -29.5, -12, 7.6],
+  ];
+  m.pickups.push(...spots.map(([gun, x, z, y]) => ({ gun, x, z, y })));
+
+  // Navigation points for bots (outside ring + every room and main chokepoint)
+  m.arena(
+    [0, 44], [-36, 44], [36, 44], [0, -44], [-36, -44], [36, -44],
+    [-44, 14], [-44, -6], [-44, -32], [44, 14], [44, 0], [44, -32],
+    [2.5, -34], [2.5, -28], [-33.8, -26], [-35, -15.5], [-22, -18], [-21, 0], [-21, 17], [-32, 12],
+    [-38, 30], [-25.5, 36], [-17, 32], [0, -23], [-4, -13], [4, -13], [0, 1], [-4, 25], [-2, 36.5], [12, 30],
+    [-9, 15], [11, 17], [21, 0], [31, 1], [22, 19], [36, 20], [21, -20], [34, -21], [16, 28], [24.5, 35], [33, 34],
+  );
+
+  m.sign({ x: 20.5, y: 3.5, z: 38.37, ry: 0, w: 7.2, h: 1.25, text: 'WAREHOUSE 13', sub: 'STAFF ONLY · FORKLIFT BAY 2', fg: '#f2e7c8', bg: '#2f3a33', accent: '#e0a23a', style: 'stencil' });
+  m.sign({ x: -8.5, y: 3.2, z: -5.73, ry: 0, w: 4.6, h: 0.72, text: 'LOADING BAY', sub: 'MIND THE FORKLIFTS', fg: '#1d1a12', bg: '#e7b21c', accent: '#1c1c1c', style: 'stencil' });
+  m.sign({ x: -5.5, y: 3.25, z: 7.72, ry: Math.PI, w: 4.4, h: 0.72, text: 'AISLE 7 · EXIT', sub: 'NO RUNNING · NO PARKING', fg: '#f2e7c8', bg: '#3f4a37', accent: '#e0a23a', style: 'stencil' });
+  m.sign({ x: 20, y: 6.6, z: -48.94, ry: 0, w: 11, h: 2.8, text: 'IRONLINE STORAGE', sub: 'IF YOU CAN READ THIS · TAKE COVER', fg: '#f0e4c2', bg: '#27313b', accent: '#e0a23a', style: 'billboard' });
+
+  m.props.push(
+    { type: 'watertower', x: -62, z: 30 }, { type: 'truck', x: 60, z: 30, rot: 1.2, color: '#7a6a4e' },
+    { type: 'fuel', x: 62, z: -24 }, { type: 'guardtower', x: -60, z: -38 },
+    { type: 'light', x: -37.5, y: 5.8, z: -15.5, color: 0xffc47a, intensity: 32, distance: 19 },
+    { type: 'light', x: -37.5, y: 5.8, z: 15, color: 0xffc47a, intensity: 32, distance: 19 },
+    { type: 'light', x: 37.5, y: 5.8, z: -15.5, color: 0xd8e6ff, intensity: 32, distance: 19 },
+    { type: 'light', x: 37.5, y: 5.8, z: 15.5, color: 0xffd08a, intensity: 32, distance: 19 },
+    { type: 'light', x: 0, y: 5.2, z: 34.5, color: 0xffb668, intensity: 22, distance: 16 },
+    { type: 'light', x: 0, y: 5.2, z: -34.5, color: 0xffb668, intensity: 22, distance: 16 },
+  );
+  return m;
+}
+
+// ============================================================================
+// MAP 5 — PEBBLE RIDGE COUNTRY CLUB (lush grounds, bright morning)
+// ============================================================================
+function buildCountryClub() {
+  const m = makeDef({
+    id: 4, name: 'Pebble Ridge Club', short: 'COUNTRY CLUB', theme: 'club', bounds: BOUNDS,
+    subtitle: 'Pebble Ridge Country Club · Est. 1924 · Members only',
+    blurb: 'A sunny clubhouse full of rooms and hallways, ringed by a walled garden, a patio and a hedge maze. Fight from the bar to the ballroom, then out to the grounds.',
+    sky: { top: '#2b74bd', mid: '#8ec5e8', bottom: '#e6f3f2', fog: '#d4e6e0', fogNear: 65, fogFar: 230, sun: '#fff6dd' },
+  });
+  m.perimeter('clubwall', 3.0);
+
+  // Clubhouse shell: 42 x 24 m with a door on every side.
+  const BH = 4.4;
+  m.building({ x: -2, z: -10, w: 42, d: 24, h: BH, mat: 'clubwall', roof: 'roofclub', doors: { s: 2, n: 3, w: 4, e: -5 }, windows: true, doorW: 2.8 });
+  // Outside stone stairs up the east wall to the rooftop.
+  m.stairsMeet(18.85, -8.5, 'w', 2.4, 4.72, 'clubwall');
+
+  // Interior partitions: lobby, two corridors, bar, dining rooms, kitchen, pantry and ballroom.
+  const IH = BH, IT = 0.4, T0 = 0.4, T1 = 21.8;
+  m.wall('z', -9, -T1, T1, IT, 0, IH, 'clubwall', [{ at: -16, width: 2.6, type: 'door' }, { at: -3.5, width: 2.6, type: 'door' }]);
+  m.wall('z', 7, -T1, T1, IT, 0, IH, 'clubwall', [{ at: -16, width: 2.6, type: 'door' }, { at: -3.5, width: 2.6, type: 'door' }]);
+  m.wall('x', -12, -8.8, 6.8, IT, 0, IH, 'clubwall', [{ at: -1, width: 2.6, type: 'door' }, { at: 4, width: 2.4, type: 'door' }]);
+  m.wall('x', -17.5, -8.8, 6.8, IT, 0, IH, 'clubwall', [{ at: 1, width: 2.6, type: 'door' }]);
+  // West wing
+  m.wall('x', -10, -22.8, -9.2, IT, 0, IH, 'clubwall', [{ at: -19, width: 2.8, type: 'door' }, { at: -13, width: 2.6, type: 'door' }]);
+  m.wall('z', -16, -T1, -10.2, IT, 0, IH, 'clubwall', [{ at: -16, width: 2.6, type: 'door' }]);
+  // East wing
+  m.wall('x', -11, 7.2, 18.8, IT, 0, IH, 'clubwall', [{ at: 10.5, width: 2.6, type: 'door' }, { at: 16, width: 2.6, type: 'door' }]);
+  m.wall('z', 13, -T1, -11.2, IT, 0, IH, 'clubwall', [{ at: -16.5, width: 2.6, type: 'door' }]);
+  // Furniture and counters as interior cover
+  m.add(-14, -2.5, 5.0, 1.0, 0, 1.15, 'wood', 'crate');
+  m.add(2, -6, 2.2, 1.0, 0, 1.0, 'wood', 'crate');
+  m.add(10, -20.5, 4.0, 1.0, 0, 1.0, 'metal', 'crate');
+  m.add(15, -2.5, 3.6, 1.0, 0, 1.05, 'wood', 'crate');
+
+  // Patio south-east of the clubhouse: low stone walls with four gates.
+  m.wall('x', 4, 21, 42, 0.55, 0, 1.25, 'clubwall', [{ at: 25, width: 2.6, type: 'door' }, { at: 34, width: 2.6, type: 'door' }]);
+  m.wall('x', 14, 21, 42, 0.55, 0, 1.25, 'clubwall', [{ at: 27, width: 2.6, type: 'door' }, { at: 36, width: 2.6, type: 'door' }]);
+  m.wall('z', 21, 4.3, 13.7, 0.55, 0, 1.25, 'clubwall', [{ at: 9, width: 2.6, type: 'door' }]);
+  m.wall('z', 42, 4.3, 13.7, 0.55, 0, 1.25, 'clubwall', [{ at: 9, width: 2.6, type: 'door' }]);
+  // Patio tables (solid blocks + props added below)
+  m.add(26, 8, 1.6, 1.6, 0, 0.85, 'wood', 'crate');
+  m.add(37, 8, 1.6, 1.6, 0, 0.85, 'wood', 'crate');
+
+  // Hedge garden: tall clipped hedges split the grounds into rooms with doors.
+  const HH = 2.5, HT = 1.0;
+  m.wall('z', -6, 3.0, 20, HT, 0, HH, 'hedge', [{ at: 7, width: 2.8, type: 'door' }, { at: 16.5, width: 2.8, type: 'door' }]);
+  m.wall('z', 6, 3.0, 20, HT, 0, HH, 'hedge', [{ at: 8.5, width: 2.8, type: 'door' }, { at: 16, width: 3.0, type: 'door' }]);
+  // West garden
+  m.wall('x', 12, -44, -6.5, HT, 0, HH, 'hedge', [{ at: -37, width: 2.8, type: 'door' }, { at: -21, width: 2.8, type: 'door' }]);
+  m.wall('x', 24, -44, -6.5, HT, 0, HH, 'hedge', [{ at: -35, width: 2.8, type: 'door' }, { at: -20, width: 2.8, type: 'door' }]);
+  m.wall('z', -27, 12, 24, HT, 0, HH, 'hedge', [{ at: 18, width: 2.8, type: 'door' }]);
+  m.wall('z', -16, 24, 38, HT, 0, HH, 'hedge', [{ at: 28, width: 2.8, type: 'door' }]);
+  m.wall('x', 33, -44, -16, HT, 0, HH, 'hedge', [{ at: -25, width: 2.8, type: 'door' }]);
+  // East garden
+  m.wall('x', 24, 6.5, 44, HT, 0, HH, 'hedge', [{ at: 10, width: 2.8, type: 'door' }, { at: 21, width: 2.8, type: 'door' }, { at: 39, width: 2.8, type: 'door' }]);
+  m.wall('z', 30, 14.5, 24, HT, 0, HH, 'hedge', [{ at: 19, width: 2.8, type: 'door' }]);
+  m.wall('z', 14, 24, 38, HT, 0, HH, 'hedge', [{ at: 30, width: 2.8, type: 'door' }]);
+  m.wall('z', 28, 24, 38, HT, 0, HH, 'hedge', [{ at: 31, width: 2.8, type: 'door' }]);
+  // Back garden behind the clubhouse
+  m.wall('x', -30, -44, 44, HT, 0, HH, 'hedge', [{ at: -37, width: 2.8, type: 'door' }, { at: -15, width: 2.8, type: 'door' }, { at: -1, width: 2.8, type: 'door' }, { at: 10, width: 2.8, type: 'door' }, { at: 20, width: 2.8, type: 'door' }, { at: 39, width: 2.8, type: 'door' }]);
+  m.wall('z', -22, -30, -22, HT, 0, HH, 'hedge', [{ at: -26, width: 2.8, type: 'door' }]);
+  m.wall('z', 24, -30, -22, HT, 0, HH, 'hedge', [{ at: -26, width: 2.8, type: 'door' }]);
+
+  // Low planters flank the central lawn path; a raised fountain anchors the south lawn.
+  m.add(-4, 16.5, 2.4, 1.2, 0, 1.1, 'clubwall', 'barrier');
+  m.add(4, 18.5, 2.4, 1.2, 0, 1.1, 'clubwall', 'barrier');
+  m.add(0, 22, 3.6, 3.6, 0, 1.0, 'clubwall', 'barrier');
+  // Pool house / cart barn in the south-east garden
+  m.building({ x: 35, z: 32, w: 9, d: 7, h: 3.2, mat: 'wood', roof: 'roofclub', doors: { w: 0, n: 0 }, windows: true });
+
+  // Jump pads
+  m.pad(0, 12, 0, 0, -18.19, 17.2);          // central lawn onto the clubhouse roof
+  m.pad(22, 32, 0, 15.74, 0, 15.0);          // east garden onto the cart barn roof
+  m.pad(-34, 30, 0, 0, 0, 20.0);             // vertical boost in the south-west garden
+
+  // Spawns
+  m.spawnPoints.push(
+    { x: 0, z: 45, y: 0, yaw: 0 }, { x: -34, z: 45, y: 0, yaw: 0.4 }, { x: 34, z: 45, y: 0, yaw: -0.4 },
+    { x: 0, z: -45, y: 0, yaw: 0 }, { x: -34, z: -45, y: 0, yaw: 0.4 }, { x: 34, z: -45, y: 0, yaw: -0.4 },
+    { x: -45, z: 24, y: 0, yaw: -1.2 }, { x: -45, z: 4, y: 0, yaw: -1.4 }, { x: -45, z: -26, y: 0, yaw: -1.5 },
+    { x: 45, z: 24, y: 0, yaw: 1.2 }, { x: 45, z: 4, y: 0, yaw: 1.4 }, { x: 45, z: -26, y: 0, yaw: 1.5 },
+  );
+
+  const spots = [
+    ['m716', -5, -8, 0], ['g36k', -11.5, 0.5, 0], ['m4a6', 15, -7, 0], ['aa14', -20, -12.5, 0],
+    ['db30k', -12, -18.5, 0], ['m82a2', -10, -10, 4.72], ['m14e7', 10, -14, 0], ['m60e6', 16.5, -19, 0],
+    ['rpg9', 5.5, -15, 0], ['mgl6', -6, -20, 0], ['kr11', -36, 16, 0], ['mg39', -22, 18, 0],
+    ['m79b', -22, 26.5, 0], ['uz9', -24, 41, 0], ['svd2', 4, 6.5, 0], ['m1a3', 10, 19.5, 0],
+    ['ak9u', 31.5, 11, 0], ['ak9sabre', 36, 19, 0], ['at7', 17, 28.5, 0], ['am9', 36.5, 33.5, 3.52],
+  ];
+  m.pickups.push(...spots.map(([gun, x, z, y]) => ({ gun, x, z, y })));
+
+  // Navigation points for bots (all rooms, garden cells, gates and lawns)
+  m.arena(
+    [-4, -7], [4, -2], [-5, -9], [2, -15], [3.5, -20.5], [-6, -20], [4.5, -20], [-19, -8], [-20, -18], [-12, -13],
+    [9, -18], [16, -13.5], [10.5, -6.5], [17.5, -5],
+    [3, 5], [-3, 9], [3, 15], [-12, 8], [-38, 8], [-34, 20], [-22, 21.5], [-32, 13.5], [-20, 36], [-24, 35.5],
+    [31.5, 6.5], [12, 10], [13, 20], [38, 16], [10, 28], [25, 28], [41, 27], [43, 38], [0, 42], [-10, 42], [18, 42], [34, 42],
+    [0, -26], [-34, -26], [34, -26], [-20, -35], [5, -35], [30, -35],
+  );
+
+  m.sign({ x: 5.5, y: 3.05, z: 2.27, ry: 0, w: 5.6, h: 0.86, text: 'PEBBLE RIDGE', sub: 'COUNTRY CLUB · EST. 1924', fg: '#f7f0dc', bg: '#1f3d2b', accent: '#c9a24a', style: 'classic' });
+  m.sign({ x: -23.26, y: 3.0, z: -9.6, ry: -Math.PI / 2, w: 3.6, h: 0.72, text: 'THE 19TH HOLE', sub: 'BAR · OPEN LATE', fg: '#f7f0dc', bg: '#3a2418', accent: '#c9a24a', style: 'classic' });
+  m.sign({ x: 20, y: 6.6, z: -48.94, ry: 0, w: 11, h: 2.8, text: 'PEBBLE RIDGE', sub: 'FORE! · NO DENIM · NO MERCY', fg: '#f7f0dc', bg: '#1f3d2b', accent: '#c9a24a', style: 'billboard' });
+
+  m.props.push(
+    { type: 'fountain', x: 0, z: 22, y: 1.0, scale: 1.0 },
+    { type: 'patio', x: 26, z: 8, rot: 0.2 }, { type: 'patio', x: 37, z: 8, rot: -0.4 },
+    { type: 'pool', x: 63, z: 8, rot: 0 }, { type: 'golfcart', x: 58, z: 40, rot: 0.4 }, { type: 'golfcart', x: -58, z: 34, rot: 2.4 },
+    { type: 'flag', x: 64, z: -24 }, { type: 'flag', x: -62, z: -34 }, { type: 'flag', x: 58, z: -48 },
+  );
+  return m;
+}
+
+const RAW_BUILDERS = [buildDustbowl, buildFrostbite, buildNeonDocks, buildWarehouse, buildCountryClub];
 const CACHE = [];
 
 function normalize(raw) {
@@ -443,9 +787,11 @@ export function getMap(id) {
 }
 
 export const MAP_INFO = [
-  { id: 0, name: 'FOB Dustbowl', short: 'DUSTBOWL', theme: 'desert', subtitle: 'Desert outpost at golden hour', blurb: 'Container yard, command post and a watchtower. High ground is king.' },
-  { id: 1, name: 'Frostbite Ridge', short: 'FROSTBITE', theme: 'snow', subtitle: 'Alpine supply depot in crisp daylight', blurb: 'A central depot, radar platform and wind-scoured lanes.' },
-  { id: 2, name: 'Neon Docks', short: 'NEON DOCKS', theme: 'neon', subtitle: 'Rain-soaked harbour at 02:40', blurb: 'Brick warehouse, neon signs and a noodle kiosk that never closes.' },
+  { id: 0, name: 'FOB Dustbowl', short: 'DUSTBOWL', theme: 'desert', subtitle: 'Desert outpost at golden hour', blurb: 'Tight alleys, packed sheds and a watchtower. High ground is king.' },
+  { id: 1, name: 'Frostbite Ridge', short: 'FROSTBITE', theme: 'snow', subtitle: 'Alpine supply depot in crisp daylight', blurb: 'A central depot, radar platform and close-quarters snow lanes.' },
+  { id: 2, name: 'Neon Docks', short: 'NEON DOCKS', theme: 'neon', subtitle: 'Rain-soaked harbour at 02:40', blurb: 'Brick warehouse, stacked containers and tight neon alleys.' },
+  { id: 3, name: 'Warehouse 13', short: 'WAREHOUSE', theme: 'warehouse', subtitle: 'Industrial storage hall in overcast daylight', blurb: 'A maze of partition walls, shelf aisles and narrow loading doors. Roof bays give a view over the chokepoints.' },
+  { id: 4, name: 'Pebble Ridge Club', short: 'COUNTRY CLUB', theme: 'club', subtitle: 'Country club and walled garden on a bright morning', blurb: 'Clubhouse rooms, a bar, a ballroom, a patio and a hedge maze outside. Long stone walls and gates make every turn a fight.' },
 ];
 
 export function mapSummary(id) {

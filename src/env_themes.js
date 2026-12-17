@@ -323,8 +323,149 @@ function decorateNeon(ctx) {
   rainParticles(root, env);
 }
 
+// ----------------------------------------------------------------------------- WAREHOUSE
+function decorateWarehouse(ctx) {
+  const { root, env } = ctx;
+  const rand = rng(3031);
+  // Painted safety lines at the shell base and loading bays in the outside ring.
+  const yellow = 0xe7b21c;
+  flatPatch(root, 95, 0.22, 0, 38.65, yellow, 0.55, 0.012);
+  flatPatch(root, 95, 0.22, 0, -38.65, yellow, 0.55, 0.012);
+  flatPatch(root, 0.22, 75, 40.65, 0, yellow, 0.5, 0.012);
+  flatPatch(root, 0.22, 75, -40.65, 0, yellow, 0.5, 0.012);
+  for (const [x, z] of [[-20, 44.5], [20, 44.5], [-20, -44.5], [20, -44.5]]) {
+    for (const sx of [-1, 1]) flatPatch(root, 0.16, 5.0, x + sx * 1.7, z, 0xf2eee2, 0.42, 0.012);
+  }
+  for (let i = 0; i < 10; i++) {
+    const p = outsidePoint(rand, 1.5, 118);
+    flatPatch(root, 12 + rand() * 16, 8 + rand() * 10, p.x, p.z, i % 2 ? 0x8a8880 : 0x7b7972, 0.3, 0.004, rand() * 3);
+  }
+  // Neighbouring factory sheds with saw-tooth roofs.
+  const wallMats = [flatMat(0x6f7880, 0.9, 0.08), flatMat(0x7d7468, 0.92, 0.05), flatMat(0x5d666e, 0.9, 0.1)];
+  const roofMats = [flatMat(0x4c565f, 0.85, 0.15), flatMat(0x6b5041, 0.88, 0.08)];
+  const litM = mk(0xffd58a, { emissive: 0xffb347, ei: 0.9, rough: 0.5 });
+  for (let i = 0; i < 16; i++) {
+    const p = outsidePoint(rand, 24, 172);
+    const w = 16 + rand() * 22, d = 12 + rand() * 18, h = 7 + rand() * 11, ry = rand() * 0.6;
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMats[i % 3]);
+    b.position.set(p.x, h / 2, p.z); b.rotation.y = ry; root.add(b);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(w * 1.04, 0.6, d * 1.04), roofMats[i % 2]);
+    roof.position.set(p.x, h + 0.3, p.z); roof.rotation.y = ry; root.add(roof);
+    for (let k = -1; k <= 1; k++) {
+      const tooth = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, w * 0.86, 3), roofMats[(i + 1) % 2]);
+      tooth.rotation.z = Math.PI / 2; tooth.rotation.y = ry;
+      tooth.position.set(p.x + Math.sin(ry) * k * d * 0.3, h + 1.3, p.z + Math.cos(ry) * k * d * 0.3); root.add(tooth);
+    }
+    box(root, w * 0.55, 1.2, 0.14, litM, p.x, h * 0.62, p.z + 0.02);
+  }
+  // Storage silos and brick chimneys.
+  const siloM = flatMat(0xb9b5a8, 0.65, 0.25), capM = flatMat(0x8c949b, 0.6, 0.3), stackM = flatMat(0x7a5a4a, 0.9, 0.05);
+  for (let i = 0; i < 7; i++) {
+    const p = outsidePoint(rand, 18, 140);
+    const r = 2.6 + rand() * 2.2, h = 16 + rand() * 12;
+    const silo = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 12), siloM);
+    silo.position.set(p.x, h / 2, p.z); root.add(silo);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), capM);
+    cap.position.set(p.x, h, p.z); root.add(cap);
+  }
+  const bandM = flatMat(0xd9d4c8, 0.8, 0.05);
+  for (let i = 0; i < 4; i++) {
+    const p = outsidePoint(rand, 30, 165);
+    const h = 30 + rand() * 18;
+    const stack = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.8, h, 10), stackM);
+    stack.position.set(p.x, h / 2, p.z); root.add(stack);
+    box(root, 2.2, 0.5, 2.2, bandM, p.x, h - 1, p.z);
+  }
+  dustMotes(root, env);
+}
+
+// ----------------------------------------------------------------------------- COUNTRY CLUB
+function decorateClub(ctx) {
+  const { root, env } = ctx;
+  const rand = rng(4040);
+  // Fairway stripes and lawns outside the boundary wall.
+  for (let i = 0; i < 22; i++) {
+    const p = outsidePoint(rand, 2, 135);
+    flatPatch(root, 14 + rand() * 24, 8 + rand() * 14, p.x, p.z, i % 2 ? 0x6fa457 : 0x5e9149, 0.34, 0.004, rand() * 3);
+  }
+  // Sand bunkers.
+  const bunkerM = new THREE.MeshBasicMaterial({ color: 0xe8d9b0, transparent: true, opacity: 0.85, depthWrite: false });
+  for (let i = 0; i < 9; i++) {
+    const p = outsidePoint(rand, 14, 120);
+    const b = new THREE.Mesh(GEO.plane(1, 1), bunkerM);
+    b.rotation.x = -Math.PI / 2; b.rotation.z = rand() * 3;
+    b.scale.set(6 + rand() * 7, 3 + rand() * 4, 1); b.position.set(p.x, 0.012, p.z); root.add(b);
+  }
+  // A water hazard beside the west fairway.
+  const pond = new THREE.Mesh(GEO.plane(1, 1), new THREE.MeshStandardMaterial({ color: 0x3f9ac2, roughness: 0.12, metalness: 0.35, transparent: true, opacity: 0.88 }));
+  pond.rotation.x = -Math.PI / 2; pond.rotation.z = 0.35; pond.scale.set(26, 15, 1); pond.position.set(-68, 0.02, -8); root.add(pond);
+  // Tree belts: round oaks in clusters.
+  const treeCount = 110;
+  const trunkGeo = new THREE.CylinderGeometry(0.28, 0.46, 3.0, 6);
+  const trunkMat = flatMat(0x5a4230, 0.95, 0);
+  const leafMats = [flatMat(0x2f6a3a, 0.92, 0.02), flatMat(0x3b7c45, 0.92, 0.02), flatMat(0x285c35, 0.92, 0.02)];
+  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+  const crowns = leafMats.map((m) => new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.2, 1), m, treeCount));
+  const dummy = new THREE.Object3D();
+  let placed = 0, guard = 0;
+  while (placed < treeCount && guard++ < 4000) {
+    const p = outsidePoint(rand, 4.5, 140);
+    if (Math.hypot(p.x - 63, p.z - 8) < 17 || Math.hypot(p.x + 68, p.z + 8) < 20) continue;
+    const s = 0.8 + rand() * 0.9;
+    dummy.position.set(p.x, 1.5 * s, p.z); dummy.scale.setScalar(s); dummy.rotation.set(0, rand() * 3, 0); dummy.updateMatrix(); trunks.setMatrixAt(placed, dummy.matrix);
+    crowns.forEach((crown, i) => {
+      const a = i * 2.1 + rand() * 0.8, rr = i === 0 ? 0 : (1.4 + rand() * 0.9) * s;
+      dummy.position.set(p.x + Math.cos(a) * rr, (4.4 + (i === 0 ? 1.3 : rand() * 0.7)) * s, p.z + Math.sin(a) * rr);
+      dummy.scale.setScalar(s * (0.9 + rand() * 0.35)); dummy.updateMatrix(); crown.setMatrixAt(placed, dummy.matrix);
+    });
+    placed++;
+  }
+  trunks.count = placed; crowns.forEach((c) => { c.count = placed; c.castShadow = false; }); root.add(trunks); crowns.forEach((c) => root.add(c));
+  // Slim cypress row just outside the boundary wall.
+  const cyp = new THREE.InstancedMesh(new THREE.ConeGeometry(1.1, 7.5, 7), flatMat(0x244f33, 0.92, 0.02), 46);
+  let cp = 0;
+  for (let i = 0; i < 46; i++) {
+    const side = i % 4, t = (Math.floor(i / 4) / 11.5) * 92 - 46;
+    const off = 54.5 + (i % 2) * 2.4;
+    let x, z;
+    if (side === 0) { x = t; z = -off; } else if (side === 1) { x = off; z = t; } else if (side === 2) { x = -t; z = off; } else { x = -off; z = -t; }
+    const s = 0.85 + rand() * 0.45;
+    dummy.position.set(x, 3.75 * s, z); dummy.scale.setScalar(s); dummy.rotation.set(0, rand() * 3, 0); dummy.updateMatrix(); cyp.setMatrixAt(cp++, dummy.matrix);
+  }
+  cyp.count = cp; root.add(cyp);
+  // Distant rolling hills.
+  const hillMats = [flatMat(0x4f7f4a, 0.96, 0.0), flatMat(0x578a50, 0.96, 0.0), flatMat(0x466f43, 0.96, 0.0)];
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2 + rand() * 0.25, rad = 165 + rand() * 70;
+    const hill = new THREE.Mesh(GEO.sphere(12), hillMats[i % 3]);
+    const w = 34 + rand() * 32, h = 9 + rand() * 13;
+    hill.scale.set(w, h, w * 0.75); hill.position.set(Math.cos(a) * rad, -1.5, Math.sin(a) * rad); root.add(hill);
+  }
+  // Flower beds along the clubhouse facade and by the garden paths.
+  const flowerCols = [0xf2d24b, 0xe8647a, 0xf4f0e0, 0xc76bd6, 0xff9b4a];
+  const flowerMats = flowerCols.map((c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, depthWrite: false }));
+  for (const [bx, bz, bw, bd] of [[-17.5, 2.7, 3.6, 0.9], [-8.5, 2.7, 3.0, 0.9], [8.5, 2.7, 3.4, 0.9], [15.5, 2.7, 3.0, 0.9], [23.5, 15.1, 3.2, 1.0], [-10.5, 5.2, 2.8, 1.0], [10.5, 5.2, 2.8, 1.0]]) {
+    flatPatch(root, bw, bd, bx, bz, 0x4e3c2c, 0.75, 0.014);
+    for (let k = 0; k < 12; k++) {
+      const fx = bx + (rand() - 0.5) * bw * 0.9, fz = bz + (rand() - 0.5) * bd * 0.75;
+      const fl = new THREE.Mesh(GEO.plane(1, 1), flowerMats[Math.floor(rand() * flowerMats.length)]);
+      fl.rotation.x = -Math.PI / 2; fl.scale.set(0.34, 0.34, 1); fl.position.set(fx, 0.03, fz); root.add(fl);
+    }
+  }
+  // Drifting pollen and petals.
+  const COUNT = 90;
+  const pos = new Float32Array(COUNT * 3);
+  for (let i = 0; i < COUNT; i++) { pos[i * 3] = (rand() - 0.5) * 96; pos[i * 3 + 1] = 0.6 + rand() * 7; pos[i * 3 + 2] = (rand() - 0.5) * 96; }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const petals = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.22, map: radialTexture('rgba(255,246,220,1)', 'rgba(255,220,200,0)', 64), transparent: true, opacity: 0.55, depthWrite: false }));
+  petals.frustumCulled = false; root.add(petals);
+  env.updaters.push((dt, time) => { petals.position.x = Math.sin(time * 0.16) * 2.4; petals.position.z = Math.cos(time * 0.13) * 1.8; petals.position.y = Math.sin(time * 0.4) * 0.3; });
+}
+
 export function decorateTheme(ctx) {
   if (ctx.theme === 'desert') decorateDesert(ctx);
   else if (ctx.theme === 'snow') decorateSnow(ctx);
+  else if (ctx.theme === 'warehouse') decorateWarehouse(ctx);
+  else if (ctx.theme === 'club') decorateClub(ctx);
   else decorateNeon(ctx);
 }

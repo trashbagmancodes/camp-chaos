@@ -1,6 +1,7 @@
 // Simulation tests: full bot match, rocket jump + jump pad, every gun fires,
 // and one focused check for each special weapon mechanic in the armory.
-import { GameSim, PLAYER } from '../shared/sim.js';
+import { GameSim, PLAYER, aimOffsets, aimOriginAt } from '../shared/sim.js';
+import { getMap } from '../shared/maps.js';
 import { getWeapon, WEAPONS, DEFAULT_WEAPON } from '../shared/weapons.js';
 
 let failures = 0;
@@ -613,6 +614,33 @@ function testG36K() {
   ok(near(a.useCooldown, g.swapOut, 0.07), `g36k holder swaps away in ${g.swapOut}s (useCooldown ${a.useCooldown.toFixed(2)})`);
 }
 
+// ------------------------------------------------------------------ 20. aim origin: shared by server shots and both cameras
+function testAimOrigin() {
+  const hip = aimOffsets(0), ads = aimOffsets(1);
+  ok(near(hip.sh, 0.72, 1e-6) && near(hip.up, 0.32, 1e-6), 'aim offset starts at the hip shoulder values');
+  ok(near(ads.sh, 0.55, 1e-6) && near(ads.up, 0.24, 1e-6), 'aim offset reaches the ADS values');
+  const map = getMap(0);
+  const o = aimOriginAt(map, 0, 0, 0, 0, 0, 0);
+  ok(near(o[0], 0.72, 1e-6) && near(o[1], PLAYER.eye + 0.32, 1e-6) && near(o[2], 0, 1e-6), 'aim origin at rest sits over the right shoulder');
+  // Dustbowl: a player at (6.85,-1.1) beside the HQ east wall has the shoulder point (x 7.57) inside the wall.
+  const inside = map.boxes.some((b) => 7.57 > b.minX && 7.57 < b.maxX && PLAYER.eye + 0.32 > b.minY && PLAYER.eye + 0.32 < b.maxY && -1.1 > b.minZ && -1.1 < b.maxZ);
+  const w = aimOriginAt(map, 6.85, 0, -1.1, 0, 0, 0);
+  ok(inside && near(w[0], 6.85 + 0.26, 1e-6), `aim origin pulls in to the body when the shoulder is inside cover (x ${w[0].toFixed(2)})`);
+  // ADS shoulder offset eases on the server instead of snapping.
+  const sim = newSim({ players: [{ id: 'a', name: 'A', cos: {} }], botCount: 0 });
+  const a = sim.players.get('a');
+  a.x = -30; a.z = 14; a.y = 0; a.vx = a.vz = 0; a.yaw = 0; a.pitch = 0;
+  sim.setInput('a', { yaw: 0, pitch: 0, ads: false }); sim.step(1 / 30);
+  const x0 = sim.aimOrigin(a)[0] - a.x;
+  sim.setInput('a', { yaw: 0, pitch: 0, ads: true }); sim.step(1 / 30);
+  const x1 = sim.aimOrigin(a)[0] - a.x;
+  for (let i = 0; i < 60; i++) sim.step(1 / 30);
+  const x2 = sim.aimOrigin(a)[0] - a.x;
+  ok(near(x0, 0.72, 1e-6), `hip aim origin offset is 0.72 (${x0.toFixed(3)})`);
+  ok(x1 < x0 - 0.02 && x1 > 0.56, `ADS shoulder offset eases instead of snapping (${x0.toFixed(3)} -> ${x1.toFixed(3)})`);
+  ok(near(x2, 0.55, 0.01), `ADS shoulder offset settles at 0.55 (${x2.toFixed(3)})`);
+}
+
 // ------------------------------------------------------------------ run all
 runMatch();
 testRocketJump();
@@ -633,5 +661,6 @@ testKr11Dash();
 testDB30k();
 testAA14Slam();
 testG36K();
+testAimOrigin();
 if (failures) { console.log(`\nSIM TESTS FAILED: ${failures} failure(s)`); process.exit(1); }
 console.log('\nSIM TESTS PASSED');

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { GameSim } from './shared/sim.js';
 import { COSMETIC_BY_ID, FREE_ITEMS, STARTING_COINS, DEFAULT_EQUIPPED, normalizeEquipped } from './shared/cosmetics.js';
-import { getMap } from './shared/maps.js';
+import { getMap, MAP_COUNT } from './shared/maps.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -133,7 +133,7 @@ function roomPayload(room) {
   };
 }
 function makeRoom(conn, data) {
-  const mapId = Math.min(2, Math.max(0, Math.round(Number(data.mapId) || 0)));
+  const mapId = Math.min(MAP_COUNT - 1, Math.max(0, Math.round(Number(data.mapId) || 0)));
   const bots = Math.min(8, Math.max(0, Math.round(Number(data.bots) || 0)));
   const targetKills = TARGET_OPTIONS.includes(Number(data.targetKills)) ? Number(data.targetKills) : 25;
   let id = rid(4);
@@ -364,7 +364,7 @@ function onMessage(conn, raw) {
     if (room.hostId !== conn.id) { send(conn, { t: 'error', msg: 'Only the host can change settings.' }); return; }
     if (room.state !== 'waiting') { send(conn, { t: 'error', msg: 'Settings are locked during deployment.' }); return; }
     if (msg.name !== undefined) room.name = cleanText(msg.name, 26, room.name);
-    if (msg.mapId !== undefined) room.mapId = Math.min(2, Math.max(0, Math.round(Number(msg.mapId) || 0)));
+    if (msg.mapId !== undefined) room.mapId = Math.min(MAP_COUNT - 1, Math.max(0, Math.round(Number(msg.mapId) || 0)));
     if (msg.bots !== undefined) room.botCount = Math.min(8, Math.max(0, Math.round(Number(msg.bots) || 0)));
     if (msg.targetKills !== undefined) room.targetKills = TARGET_OPTIONS.includes(Number(msg.targetKills)) ? Number(msg.targetKills) : room.targetKills;
     broadcastRoom(room);

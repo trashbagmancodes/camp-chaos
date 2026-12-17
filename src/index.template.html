@@ -46,6 +46,13 @@
             <div class="map-choices" id="off-maps"></div>
           </div>
           <div class="field-block">
+            <span class="lbl">Camera</span>
+            <div class="seg" id="off-view">
+              <button class="seg-btn active" data-view="third">3RD PERSON</button>
+              <button class="seg-btn" data-view="first">1ST PERSON</button>
+            </div>
+          </div>
+          <div class="field-block">
             <span class="lbl">Bots</span>
             <div class="field-row"><input type="range" id="off-bots" min="0" max="8" step="1" value="5"><span class="field-val" id="off-bots-val">5</span></div>
           </div>
@@ -100,8 +107,9 @@
     <span id="foot-status">OFFLINE READY</span>
     <span class="foot-spacer"></span>
     <span class="foot-ctl">MOUSE SENS <input type="range" id="sens" min="0.4" max="2.2" step="0.05" value="1"><b id="sens-val">1.00</b></span>
+    <button class="foot-btn" id="btn-view">VIEW: 3RD</button>
     <button class="foot-btn" id="btn-mute">SOUND: ON</button>
-    <span style="opacity:.65">CAMP CHAOS v1.0 · 21 GUNS · 3 MAPS</span>
+    <span style="opacity:.65">CAMP CHAOS v1.0 · 21 GUNS · 5 MAPS</span>
   </footer>
 </div>
 

@@ -46,7 +46,7 @@ export function buildHudDom(hud, playerName) {
   <div id="hud-weapon"><div class="hud-label" id="wp-class">ASSAULT RIFLE</div><div id="wp-name">Junkr-40</div><div class="ammo-row"><span id="wp-ammo">24</span><span id="wp-reserve">/ ∞</span></div><div class="wp-bar"><i id="wp-fill"></i></div><div id="wp-status"></div><div id="wp-alt"></div><div id="wp-hint">LMB fire · RMB aim · Q alt-fire · R reload · E swap</div></div>
   <div id="death"><div class="death-stripe"></div><div class="death-title" id="death-title">YOU GOT PAPERWORK'D</div><div class="death-sub" id="death-sub"></div><div class="death-timer" id="death-timer"></div></div>
   <div id="scoreboard"></div>
-  <div id="hud-hint">TAB scores · Q alt-fire · E swap weapon · ESC pause</div>
+  <div id="hud-hint">TAB scores · Q alt-fire · E swap · V 1st/3rd view · ESC pause</div>
   <div id="hud-toast"></div>`;
   const ids = ['hud-kills', 'hud-goal', 'hud-timer', 'hud-match', 'hud-objective-k', 'hud-alive', 'hud-total', 'minimap', 'killfeed', 'streak', 'scope', 'scope-info', 'crosshair', 'hitmarker', 'reload-ui', 'reload-fill', 'prompt', 'hp-num', 'hp-fill', 'hud-name', 'hud-weapon', 'hud-health', 'wp-class', 'wp-name', 'wp-ammo', 'wp-reserve', 'wp-fill', 'wp-status', 'wp-alt', 'death', 'death-title', 'death-sub', 'death-timer', 'scoreboard', 'tags', 'hud-damage', 'hud-vignette', 'hud-toast', 'hud-hint', 'hud-timer-wrap'];
   const refs = {};
@@ -57,7 +57,7 @@ export function buildHudDom(hud, playerName) {
 const MM_COLORS = {
   concrete: '#8f8f84', plaster: '#cbb997', sandwall: '#b99a6a', snowwall: '#cfdeea', darkwall: '#3b455b',
   metal: '#74828d', wood: '#8a633e', brick: '#8d4d3f', ice: '#93d4ee', roof: '#615d55', snowroof: '#dce9f2',
-  roofdark: '#333b4e', sandbag: '#9a8a65', hazard: '#e7b21c',
+  roofdark: '#333b4e', sandbag: '#9a8a65', hazard: '#e7b21c', hedge: '#3f7a45', clubwall: '#e2d4b0', roofclub: '#6b4638',
   container_red: '#a6322b', container_blue: '#2f5f96', container_green: '#3f7050', container_yellow: '#d3a12a',
   container_rust: '#8a4a2e', container_teal: '#268787', container_orange: '#cf6a2a',
 };
@@ -67,7 +67,7 @@ export function buildMinimapBase(mapId, size = 180) {
   const c = document.createElement('canvas'); c.width = size; c.height = size;
   const ctx = c.getContext('2d');
   const B = map.bounds + 2, scale = size / (B * 2);
-  const bg = map.theme === 'neon' ? '#0d1322' : map.theme === 'snow' ? '#b8ccdb' : '#b99463';
+  const bg = map.theme === 'neon' ? '#0d1322' : map.theme === 'snow' ? '#b8ccdb' : map.theme === 'club' ? '#6f9b53' : map.theme === 'warehouse' ? '#77756d' : '#b99463';
   ctx.fillStyle = bg; ctx.fillRect(0, 0, size, size);
   // subtle grid
   ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 1;
@@ -88,7 +88,7 @@ export function buildMinimapBase(mapId, size = 180) {
     ctx.fillStyle = '#ffb43a'; ctx.beginPath(); ctx.arc(x, y, 1.8, 0, 7); ctx.fill();
   }
   // border
-  ctx.strokeStyle = map.theme === 'neon' ? '#4de8ff' : '#f0b24a'; ctx.lineWidth = 2; ctx.strokeRect(1, 1, size - 2, size - 2);
+  ctx.strokeStyle = map.theme === 'neon' ? '#4de8ff' : map.theme === 'club' ? '#f2e2b0' : '#f0b24a'; ctx.lineWidth = 2; ctx.strokeRect(1, 1, size - 2, size - 2);
   return c;
 }
 
@@ -108,7 +108,8 @@ export function briefingHtml({ mapId, mode, players, targetKills, duration, star
     <div class="controls-grid">
       <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</span><span><kbd>Mouse</kbd> aim · <kbd>LMB</kbd> fire · <kbd>RMB</kbd> aim down sights</span>
       <span><kbd>Space</kbd> jump</span><span><kbd>Shift</kbd> sprint · <kbd>R</kbd> reload · <kbd>E</kbd> swap weapon</span>
-      <span><kbd>Q</kbd> or <kbd>MMB</kbd> alt-fire · every gun has its own trick</span><span><kbd>Tab</kbd> scores · <kbd>Esc</kbd> pause · rocket-jump with explosions at your feet</span>
+      <span><kbd>Q</kbd> or <kbd>MMB</kbd> alt-fire · every gun has its own trick</span><span><kbd>V</kbd> switch 1st / 3rd person view</span>
+      <span><kbd>Tab</kbd> scores · <kbd>Esc</kbd> pause · rocket-jump with explosions at your feet</span>
     </div>
     <div class="brief-action"><button class="btn btn-primary btn-big" id="btn-deploy">BOOTS ON THE GROUND</button><span class="count-note">Match starts in <b id="modal-count">${Number(startsIn || 0).toFixed(1)}</b>s — click to capture your mouse</span></div>
   </div>`;

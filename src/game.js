@@ -1,11 +1,12 @@
 // In-match client: rendering, camera, input, snapshots, effects and HUD.
 import * as THREE from 'three';
-import { GameSim, PLAYER, rayBox } from '../shared/sim.js';
-import { getMap } from '../shared/maps.js';
+import { GameSim, PLAYER, rayBox, aimOriginAt } from '../shared/sim.js';
+import { getMap, MAP_COUNT } from '../shared/maps.js';
 import { getWeapon, RARITY, DEFAULT_WEAPON } from '../shared/weapons.js';
 import { getCosmetic, normalizeEquipped } from '../shared/cosmetics.js';
 import { buildArena } from './world.js';
 import { buildGunModel } from './guns.js';
+import { FirstPersonView } from './viewmodel.js';
 import { buildSoldier } from './soldier.js';
 import { FxManager } from './fx.js';
 import { buildHudDom, buildMinimapBase, briefingHtml, resultsHtml, fmtTime, esc, streakTitle } from './hud.js';
@@ -21,7 +22,7 @@ export class GameView {
     this.opts = opts;
     this.app = opts.app;
     this.mode = opts.mode || 'online';
-    this.mapId = clamp(Number(opts.mapId) || 0, 0, 2);
+    this.mapId = clamp(Number(opts.mapId) || 0, 0, MAP_COUNT - 1);
     this.map = getMap(this.mapId);
     this.duration = opts.duration ?? 300;
     this.targetKills = opts.targetKills ?? 25;
@@ -39,6 +40,9 @@ export class GameView {
     this.yaw = 0; this.pitch = 0; this.adsT = 0; this.fov = BASE_FOV;
     this.locked = false; this.modalOpen = false; this.resultsOpen = false; this.offlinePaused = false;
     this.yawInit = this.mode === 'offline';
+    this.inputInterval = opts.inputInterval ?? 0.033;
+    this.interpDelay = opts.interpDelay ?? 0.055;
+    this.extrapMax = opts.extrapMax ?? 0.05;
     this.scoreboardOpen = false;
     this.sensitivity = 0.0022 * (this.app.settings?.sensitivity || 1);
     this.snaps = []; this.latestSnap = null; this.lastSnapAt = performance.now();
@@ -72,7 +76,7 @@ export class GameView {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = this.map.theme === 'neon' ? 1.22 : this.map.theme === 'snow' ? 1.02 : 1.04;
+    this.renderer.toneMappingExposure = this.map.theme === 'neon' ? 1.22 : this.map.theme === 'snow' ? 1.02 : this.map.theme === 'warehouse' ? 1.08 : 1.04;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -84,6 +88,9 @@ export class GameView {
     this.scene.background = this.arena.env.fog.color.clone();
     this.scene.fog = new THREE.Fog(this.arena.env.fog.color.clone(), this.arena.env.fog.near, this.arena.env.fog.far);
     this.fx = new FxManager(this.scene, this.camera);
+
+    // First-person view model: a gun rig parented to the camera, hidden in third-person view.
+    this.fpView = new FirstPersonView(this.camera, this.scene, this.youInfo.cos?.charm);
 
     // floating guns on the map pickups
     for (const pv of this.arena.pickupVisuals) {
@@ -214,6 +221,7 @@ export class GameView {
     if (!this.active) return;
     const tag = (e.target && e.target.tagName) || '';
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.code === 'KeyV' && !e.repeat) { this.toggleView(); return; }
     if (e.code === 'Tab') {
       e.preventDefault();
       if (!this.resultsOpen && !this.modalOpen) { this.scoreboardOpen = true; this.hud.scoreboard.classList.add('show'); this.updateScoreboard(); }
@@ -248,6 +256,18 @@ export class GameView {
     if (!latest) return getWeapon(DEFAULT_WEAPON);
     const me = latest.p.find((p) => p.i === this.you);
     return getWeapon(me ? me.w : DEFAULT_WEAPON);
+  }
+  isFirstPerson() { return !!(this.app.settings && this.app.settings.firstPerson); }
+  toggleView() {
+    const next = !this.isFirstPerson();
+    this.app.setFirstPerson(next);
+    this.hudToast(next ? 'VIEW: FIRST PERSON' : 'VIEW: THIRD PERSON', 1300);
+    this.sfx.ui();
+  }
+  onViewSettingChanged() {
+    if (!this.isFirstPerson()) this.fpView.hide();
+    const vp = this.modalEl && this.modalEl.querySelector('#btn-pause-view');
+    if (vp) vp.textContent = 'VIEW: ' + (this.isFirstPerson() ? '1ST PERSON' : '3RD PERSON');
   }
   onResize() {
     if (!this.active) return;
@@ -291,11 +311,11 @@ export class GameView {
     const pl = latest.p.find((q) => q.i === id);
     if (!pl) return null;
     if (isLocal) {
-      const dtExt = Math.min(0.05, Math.max(0, (performance.now() - this.lastSnapAt) / 1000));
+      const dtExt = Math.min(this.extrapMax, Math.max(0, (performance.now() - this.lastSnapAt) / 1000));
       return { ...pl, x: pl.x + pl.vx * dtExt, z: pl.z + pl.vz * dtExt, y: Math.max(0, pl.y + pl.vy * dtExt) };
     }
     if (snaps.length === 1) return pl;
-    const targetT = latest.t - 0.055;
+    const targetT = latest.t - this.interpDelay;
     let a = snaps[0], b = latest;
     for (let i = snaps.length - 2; i >= 0; i--) {
       if (snaps[i].t <= targetT) { a = snaps[i]; b = snaps[i + 1]; break; }
@@ -339,7 +359,7 @@ export class GameView {
       this.sendAcc += dt;
       // Do not send input until the first snapshot tells us our spawn yaw; otherwise we would
       // overwrite the server-assigned facing (towards map centre) with a blind zero.
-      if (this.sendAcc >= 0.033 && this.opts.sendInput && this.yawInit) {
+      if (this.sendAcc >= this.inputInterval && this.opts.sendInput && this.yawInit) {
         this.sendAcc = 0;
         this.opts.sendInput(this.buildInput());
       }
@@ -424,24 +444,32 @@ export class GameView {
     this.hud.crosshair.classList.toggle('ch-hidden', scoped || !localAlive || this.resultsOpen);
     this.hud.scope.classList.toggle('active', scoped);
     if (scoped) this.hud['scope-info'].textContent = `ZOOM ${wLocal.zoom.toFixed(1)}× · ${wLocal.name.toUpperCase()}`;
+    const fp = this.isFirstPerson();
     const localEnt = this.entities.get(this.you);
     if (localAlive && local && localEnt) {
-      localEnt.model.root.visible = !scoped;
       const yaw = this.yaw, pitch = this.pitch;
-      const cp = Math.cos(pitch), sp = Math.sin(pitch), sy = Math.sin(yaw), cy = Math.cos(yaw);
-      const sh = this.adsT > 0.5 ? 0.55 : 0.72, up = this.adsT > 0.5 ? 0.24 : 0.32;
-      const y1 = up * cp, z1 = up * sp;
-      const ax = localEnt.x + sh * cy + z1 * sy, ay = localEnt.y + PLAYER.eye + y1, az = localEnt.z - sh * sy + z1 * cy;
+      const sy = Math.sin(yaw), cy = Math.cos(yaw);
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      // The server fires from this shared aim point; both cameras sit on or follow it.
+      const [ax, ay, az] = aimOriginAt(this.map, localEnt.x, localEnt.y, localEnt.z, yaw, pitch, this.adsT);
       const fx = -sy * cp, fy = sp, fz = -cy * cp;
-      let dist = 3.85 + (1.75 - 3.85) * this.adsT;
-      if (scoped) dist = 0.62;
-      let wallD = dist + 0.45;
-      for (const b of this.map.boxes) {
-        const t = rayBox(ax, ay, az, -fx, -fy, -fz, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, wallD);
-        if (t !== null && t < wallD) wallD = t;
+      let cx, cyy, cz;
+      if (fp) {
+        // First person: the eye sits on the server's aim origin, so the crosshair is true.
+        localEnt.model.root.visible = false;
+        cx = ax; cyy = ay; cz = az;
+      } else {
+        localEnt.model.root.visible = !scoped;
+        let dist = 3.85 + (1.75 - 3.85) * this.adsT;
+        if (scoped) dist = 0.62;
+        let wallD = dist + 0.45;
+        for (const b of this.map.boxes) {
+          const t = rayBox(ax, ay, az, -fx, -fy, -fz, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, wallD);
+          if (t !== null && t < wallD) wallD = t;
+        }
+        const camDist = Math.max(0.3, Math.min(dist, wallD - 0.18));
+        cx = ax - fx * camDist; cyy = ay - fy * camDist; cz = az - fz * camDist;
       }
-      const camDist = Math.max(0.3, Math.min(dist, wallD - 0.18));
-      let cx = ax - fx * camDist, cyy = ay - fy * camDist, cz = az - fz * camDist;
       if (cyy < 0.28) cyy = 0.28;
       this.shake = Math.max(0, this.shake - dt * 3.4);
       if (this.shake > 0.01) { const s = this.shake * this.shake * 0.22; cx += (Math.random() - 0.5) * s; cyy += (Math.random() - 0.5) * s; cz += (Math.random() - 0.5) * s; }
@@ -450,8 +478,10 @@ export class GameView {
       const targetFov = scoped ? BASE_FOV / Math.max(1.4, wLocal.zoom) : BASE_FOV / (1 + (Math.max(1, wLocal.zoom) - 1) * this.adsT);
       this.fov += (targetFov - this.fov) * Math.min(1, 12 * dt);
       if (Math.abs(this.camera.fov - this.fov) > 0.01) { this.camera.fov = this.fov; this.camera.updateProjectionMatrix(); }
+      this.fpView.update(dt, { time: this.time, local: fp ? local : null, weapon: wLocal, scoped, adsT: this.adsT, yaw, pitch, map: this.map, sprint: !this.adsInput && (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')), triggerHeld: this.fire && this.locked });
     } else {
       if (localEnt) localEnt.model.root.visible = false;
+      this.fpView.hide();
       const di = this.deathInfo;
       const dx = di ? di.x : (local ? local.x : 0), dy = di ? di.y : (local ? local.y : 0), dz = di ? di.z : (local ? local.z : 0);
       const a = this.time * 0.32 + 1.0, r = 6.4;
@@ -725,7 +755,7 @@ export class GameView {
     if (tr.color === 'rainbow') return `hsl(${Math.floor((this.time * 170) % 360)}, 100%, 66%)`;
     return tr.color;
   }
-  dustColor() { return this.map.theme === 'desert' ? 0xd9c7a8 : this.map.theme === 'snow' ? 0xf2f9ff : 0x9fb2d0; }
+  dustColor() { return this.map.theme === 'desert' ? 0xd9c7a8 : this.map.theme === 'snow' ? 0xf2f9ff : this.map.theme === 'club' ? 0xd9cfc0 : this.map.theme === 'warehouse' ? 0xa8a39a : 0x9fb2d0; }
   nameOf(id) { const info = this.roster.get(id); return info ? info.name : 'Unknown'; }
 
   handleEvents(evs) { for (const ev of evs) { try { this.handleEvent(ev); } catch (err) { console.warn('Event error', ev.type, err); } } }
@@ -740,7 +770,10 @@ export class GameView {
         const ent = this.entities.get(ev.o);
         const color = this.tracerColorFor(ev.o, w, ev.k);
         let from = null;
-        if (ent && ent.ready) from = ent.model.getMuzzleWorld(new THREE.Vector3());
+        if (ev.o === this.you && this.fpView.active) {
+          from = this.fpView.muzzleWorld(new THREE.Vector3());
+          this.fpView.onShot(w, this.time);
+        } else if (ent && ent.ready) from = ent.model.getMuzzleWorld(new THREE.Vector3());
         else from = new THREE.Vector3(ev.from[0], ev.from[1], ev.from[2]);
         const mScale = ev.k === 'rail' ? 1.15 : ev.k === 'flame' ? 0.55 : w.pellets > 1 ? 0.95 : 0.72;
         this.fx.muzzle(from, color, mScale);
@@ -981,10 +1014,15 @@ export class GameView {
   }
   onEnd(data) {
     if (!this.active) return;
-    this.showResults({
-      results: data.results || [], winnerId: data.winnerId, reason: data.reason, reward: data.reward || 0,
-      coins: data.coins ?? (this.app.profile ? this.app.profile.coins : 0), mode: 'online',
-    });
+    const results = data.results || [];
+    const mine = results.find((r) => r.id === this.you) || { kills: 0, winner: false };
+    const reached = data.reason === 'kills' && mine.kills >= this.targetKills;
+    const reward = Number.isFinite(data.reward) && data.reward > 0 ? data.reward : 25 + mine.kills * 8 + (mine.winner ? 160 : 0) + (reached ? 40 : 0);
+    let coins = data.coins;
+    if (!Number.isFinite(coins)) {
+      try { coins = this.app.addOfflineCoins ? this.app.addOfflineCoins(reward, { kills: mine.kills, winner: !!mine.winner, reached }) : 0; } catch { coins = 0; }
+    }
+    this.showResults({ results, winnerId: data.winnerId, reason: data.reason, reward, coins, mode: 'online' });
   }
   showResults(data) {
     if (this.resultsOpen) return;
@@ -1045,12 +1083,15 @@ export class GameView {
         <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</span><span><kbd>Mouse</kbd> aim · <kbd>LMB</kbd> fire · <kbd>RMB</kbd> aim</span>
         <span><kbd>Space</kbd> jump · <kbd>Shift</kbd> sprint</span><span><kbd>R</kbd> reload · <kbd>E</kbd> swap weapon</span>
         <span><kbd>Q</kbd> or <kbd>MMB</kbd> alt-fire (each gun has its own trick)</span><span>Shoot the floor with rockets or grenades to jump.</span>
+        <span><kbd>V</kbd> switch 1st / 3rd person view</span>
       </div>
-      <div class="modal-actions"><button class="btn btn-primary" id="btn-resume">RESUME</button><button class="btn btn-ghost" id="btn-quit">LEAVE MATCH</button></div>
+      <div class="modal-actions"><button class="btn btn-primary" id="btn-resume">RESUME</button><button class="btn btn-ghost" id="btn-pause-view">VIEW: ${this.isFirstPerson() ? '1ST PERSON' : '3RD PERSON'}</button><button class="btn btn-ghost" id="btn-quit">LEAVE MATCH</button></div>
     </div>`;
     this.modalEl.classList.remove('hidden');
     const resume = this.modalEl.querySelector('#btn-resume');
     const quit = this.modalEl.querySelector('#btn-quit');
+    const viewBtn = this.modalEl.querySelector('#btn-pause-view');
+    if (viewBtn) viewBtn.addEventListener('click', () => this.toggleView());
     if (resume) resume.addEventListener('click', () => { this.sfx.init(); this.requestLock(); });
     if (quit) quit.addEventListener('click', () => { this.sfx.uiBack(); this.opts.onLeave?.('pause'); });
   }

@@ -22,3 +22,12 @@ fs.mkdirSync(path.join(root, 'public'), { recursive: true });
 fs.writeFileSync(path.join(root, 'public/index.html'), html);
 fs.writeFileSync(path.join(root, 'CampChaos-Standalone.html'), html);
 console.log(`Built public/index.html and CampChaos-Standalone.html (${(html.length / 1024).toFixed(0)} KB)`);
+
+// Bundle the Sites Worker (static assets + auth + D1 lobbies + realtime tickets).
+fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
+await build({
+  entryPoints: [path.join(root, 'worker/index.js')], bundle: true, format: 'esm', target: ['es2022'],
+  platform: 'browser', conditions: ['workerd', 'worker', 'browser'], legalComments: 'none', logLevel: 'silent',
+  outfile: path.join(root, 'dist/worker.js'),
+});
+console.log('Built dist/worker.js');

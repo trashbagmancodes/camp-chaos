@@ -13,10 +13,12 @@
     "node": ">=18"
   },
   "dependencies": {
+    "@freebuff/auth": "^0.1.0",
     "three": "0.170.0",
     "ws": "8.18.0"
   },
   "devDependencies": {
-    "esbuild": "0.24.0"
+    "esbuild": "0.24.0",
+    "wrangler": "4.148.0"
   }
 }

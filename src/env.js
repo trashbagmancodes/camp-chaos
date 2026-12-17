@@ -8,6 +8,8 @@ const SUN_DIRS = {
   desert: new THREE.Vector3(-0.62, 0.32, 0.56).normalize(),
   snow: new THREE.Vector3(-0.48, 0.7, 0.42).normalize(),
   neon: new THREE.Vector3(0.38, 0.56, -0.62).normalize(),
+  warehouse: new THREE.Vector3(-0.56, 0.5, 0.5).normalize(),
+  club: new THREE.Vector3(-0.42, 0.72, 0.5).normalize(),
 };
 
 function makeSky(map, theme) {
@@ -307,6 +309,99 @@ function makeLightPost(color, height, theme) {
   return g;
 }
 
+function buildFountain() {
+  const g = new THREE.Group();
+  const stone = mk(0xe3d6b8, { rough: 0.8, metal: 0.02 });
+  const stoneDark = mk(0xc7b692, { rough: 0.85 });
+  const water = mk(0x58b9d6, { rough: 0.12, metal: 0.25, emissive: 0x1a5a70, ei: 0.35 });
+  const basin = new THREE.Mesh(GEO.cyl(1.55, 1.7, 0.34, 20), stone); basin.position.y = 0.17; g.add(basin);
+  const waterDisc = new THREE.Mesh(GEO.cyl(1.42, 1.42, 0.06, 20), water); waterDisc.position.y = 0.35; g.add(waterDisc);
+  const rim = new THREE.Mesh(GEO.torus(1.58, 0.14, 8, 24), stoneDark); rim.rotation.x = Math.PI / 2; rim.position.y = 0.35; g.add(rim);
+  cylY(g, 0.34, 0.5, 1.0, stone, 0, 0.85, 0, { seg: 12 });
+  const bowl = new THREE.Mesh(GEO.cyl(0.82, 0.42, 0.28, 16), stone); bowl.position.y = 1.42; g.add(bowl);
+  const topWater = new THREE.Mesh(GEO.cyl(0.68, 0.68, 0.05, 16), water); topWater.position.y = 1.58; g.add(topWater);
+  cylY(g, 0.08, 0.12, 0.6, stoneDark, 0, 1.85, 0, { seg: 8 });
+  const jetMat = new THREE.MeshBasicMaterial({ color: 0xbfe9f7, transparent: true, opacity: 0.55, depthWrite: false });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    ball(g, 0.11, jetMat, Math.cos(a) * 0.62, 1.72 + Math.sin(i * 1.7) * 0.12, Math.sin(a) * 0.62, 1, 1.8, 1, 8);
+  }
+  ball(g, 0.16, jetMat, 0, 2.2, 0, 1, 1.4, 1, 8);
+  return { group: g, jetMat };
+}
+
+function buildPatioTable() {
+  const g = new THREE.Group();
+  const white = mk(0xf1ead8, { rough: 0.55, metal: 0.15 });
+  const dark = mk(0x2c3236, { rough: 0.5, metal: 0.55 });
+  cylY(g, 0.08, 0.08, 1.3, dark, 0, 0.65, 0, { seg: 8 });
+  const top = new THREE.Mesh(GEO.cyl(0.78, 0.78, 0.09, 18), white); top.position.y = 0.86; g.add(top);
+  const base = new THREE.Mesh(GEO.cyl(0.42, 0.5, 0.08, 14), dark); base.position.y = 0.04; g.add(base);
+  const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.55, 0.55, 10), mk(0x2f6b4f, { rough: 0.8, metal: 0.02, side: THREE.DoubleSide }));
+  canopy.position.y = 2.35; g.add(canopy);
+  cylY(g, 0.035, 0.035, 1.2, dark, 0, 1.9, 0, { seg: 6 });
+  ball(g, 0.07, mk(0xe1b955, { rough: 0.5, metal: 0.3 }), 0, 2.66, 0, 1, 1, 1, 8);
+  for (const a of [0, Math.PI * 0.66, -Math.PI * 0.66]) {
+    const cx = Math.cos(a) * 1.05, cz = Math.sin(a) * 1.05;
+    const ch = box(g, 0.55, 0.08, 0.55, white, cx, 0.46, cz); ch.rotation.y = -a;
+    const bk = box(g, 0.55, 0.55, 0.07, white, Math.cos(a) * 1.28, 0.73, Math.sin(a) * 1.28); bk.rotation.y = -a + Math.PI / 2;
+    for (const [lx, lz] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) box(g, 0.05, 0.46, 0.05, dark, cx + lx, 0.23, cz + lz);
+  }
+  return g;
+}
+
+function buildPool() {
+  const g = new THREE.Group();
+  const deck = mk(0xd9cfb8, { rough: 0.8, metal: 0.02 });
+  const waterM = mk(0x3fa9cf, { rough: 0.1, metal: 0.3, emissive: 0x16506a, ei: 0.35 });
+  box(g, 22, 0.22, 12, deck, 0, 0.11, 0);
+  box(g, 17.5, 0.08, 8, waterM, 0, 0.25, 0);
+  const rope = mk(0xf0e9da, { rough: 0.7 });
+  for (const z of [-2.6, 0, 2.6]) box(g, 17.2, 0.06, 0.1, rope, 0, 0.3, z);
+  const rail = mk(0xc9d1d6, { rough: 0.3, metal: 0.8 });
+  for (const sx of [-8.2, 8.2]) for (const sz of [3.7, 4.5]) cylY(g, 0.06, 0.06, 1.1, rail, sx, 0.55, sz, { seg: 6 });
+  const ring = new THREE.Mesh(GEO.torus(0.55, 0.16, 8, 18), mk(0xf05a6a, { rough: 0.6 }));
+  ring.rotation.x = Math.PI / 2; ring.position.set(4.2, 0.36, 1.2); g.add(ring);
+  return g;
+}
+
+function buildGolfCart() {
+  const g = new THREE.Group();
+  const body = mk(0xf2efe4, { rough: 0.5, metal: 0.2 });
+  const accent = mk(0x2f7a52, { rough: 0.55, metal: 0.2 });
+  const dark = mk(0x1d2226, { rough: 0.7, metal: 0.2 });
+  const seat = mk(0xe6dcc3, { rough: 0.85 });
+  box(g, 1.3, 0.5, 2.6, body, 0, 0.62, 0);
+  box(g, 1.34, 0.12, 2.62, accent, 0, 0.43, 0);
+  box(g, 1.25, 0.42, 0.7, body, 0, 0.95, 0.95);
+  box(g, 1.1, 0.55, 0.6, seat, 0, 0.98, -0.35);
+  box(g, 1.1, 0.55, 0.6, seat, 0, 0.98, -1.05);
+  box(g, 1.1, 0.6, 0.12, seat, 0, 1.24, -0.72);
+  for (const sx of [-0.62, 0.62]) for (const sz of [0.85, -1.25]) box(g, 0.07, 1.25, 0.07, dark, sx, 1.6, sz);
+  box(g, 1.48, 0.1, 2.5, accent, 0, 2.24, -0.2);
+  box(g, 1.3, 0.08, 0.08, dark, 0, 1.62, 1.0);
+  const hubM = mk(0xcfd5d8, { rough: 0.4, metal: 0.6 });
+  for (const sx of [-0.68, 0.68]) for (const sz of [0.85, -0.9]) {
+    const wm = new THREE.Mesh(GEO.cyl(0.3, 0.3, 0.22, 12), dark); wm.rotation.z = Math.PI / 2; wm.position.set(sx, 0.3, sz); g.add(wm);
+    const hub = new THREE.Mesh(GEO.cyl(0.12, 0.12, 0.24, 10), hubM); hub.rotation.z = Math.PI / 2; hub.position.set(sx, 0.3, sz); g.add(hub);
+  }
+  for (const sx of [-0.42, 0.42]) ball(g, 0.1, mk(0xffe8a8, { emissive: 0xffd27a, ei: 1.2 }), sx, 1.12, 1.31, 1, 0.8, 0.6, 8);
+  const sw = new THREE.Mesh(GEO.torus(0.18, 0.035, 6, 14), dark); sw.position.set(-0.28, 1.3, 0.35); sw.rotation.x = -0.5; g.add(sw);
+  return g;
+}
+
+function buildClubFlag() {
+  const g = new THREE.Group();
+  const pole = mk(0xe8e4d8, { rough: 0.45, metal: 0.3 });
+  const red = mk(0xe23b36, { rough: 0.75, metal: 0.02, side: THREE.DoubleSide });
+  cylY(g, 0.07, 0.09, 5.2, pole, 0, 2.6, 0, { seg: 8 });
+  ball(g, 0.12, mk(0xe1b955, { rough: 0.4, metal: 0.5 }), 0, 5.25, 0, 1, 1, 1, 8);
+  box(g, 1.5, 0.85, 0.05, red, 0.8, 4.55, 0);
+  cylY(g, 0.04, 0.04, 0.3, mk(0xf5f2e8, { rough: 0.8 }), 0, 0.15, 0, { seg: 6 });
+  ball(g, 0.1, mk(0xf5f2e8, { rough: 0.8 }), 0.15, 0.3, 0.2, 1, 1, 1, 8);
+  return g;
+}
+
 export function buildEnvironment({ root, arena, map, dyn, renderer }) {
   const theme = map.theme;
   const env = { updaters: [], fog: { color: new THREE.Color(map.sky.fog), near: map.sky.fogNear, far: map.sky.fogFar } };
@@ -319,12 +414,12 @@ export function buildEnvironment({ root, arena, map, dyn, renderer }) {
   env.sunDir = sky.sunDir;
 
   // ---------------- lights
-  const hemiColors = theme === 'desert' ? [0xffe0bd, 0x6a5138, 1.15] : theme === 'snow' ? [0xd9ecff, 0x8fa3b8, 1.25] : [0x7c8cf0, 0x2a2238, 0.86];
+  const hemiColors = theme === 'desert' ? [0xffe0bd, 0x6a5138, 1.15] : theme === 'snow' ? [0xd9ecff, 0x8fa3b8, 1.25] : theme === 'warehouse' ? [0xdfe7f0, 0x4f4c46, 1.12] : theme === 'club' ? [0xfff3d6, 0x6e8a4d, 1.22] : [0x7c8cf0, 0x2a2238, 0.86];
   const hemi = new THREE.HemisphereLight(hemiColors[0], hemiColors[1], hemiColors[2]);
   root.add(hemi);
   const sun = new THREE.DirectionalLight(
-    theme === 'desert' ? 0xffd6a2 : theme === 'snow' ? 0xfff5e4 : 0xb9caff,
-    theme === 'desert' ? 2.9 : theme === 'snow' ? 2.85 : 1.7,
+    theme === 'desert' ? 0xffd6a2 : theme === 'snow' ? 0xfff5e4 : theme === 'warehouse' ? 0xffe0b8 : theme === 'club' ? 0xfff4d8 : 0xb9caff,
+    theme === 'desert' ? 2.9 : theme === 'snow' ? 2.85 : theme === 'warehouse' ? 2.35 : theme === 'club' ? 2.95 : 1.7,
   );
   sun.position.copy(sky.sunDir).multiplyScalar(88);
   sun.target.position.set(0, 0, 0);
@@ -345,7 +440,7 @@ export function buildEnvironment({ root, arena, map, dyn, renderer }) {
     new THREE.PlaneGeometry(280, 280),
     new THREE.MeshStandardMaterial({
       map: gTex, color: theme === 'neon' ? 0xc7d4ff : 0xffffff,
-      roughness: theme === 'neon' ? 0.28 : 0.96, metalness: theme === 'neon' ? 0.45 : 0.02,
+      roughness: theme === 'neon' ? 0.28 : theme === 'warehouse' ? 0.8 : 0.96, metalness: theme === 'neon' ? 0.45 : theme === 'warehouse' ? 0.08 : 0.02,
     }),
   );
   ground.rotation.x = -Math.PI / 2;
@@ -379,6 +474,11 @@ export function buildEnvironment({ root, arena, map, dyn, renderer }) {
       case 'crane': obj = buildCrane(p.h || 24, p.color || '#ffb347'); break;
       case 'ship': obj = buildShip(); break;
       case 'containerstack': obj = buildOutsideContainerStack(p.count || 2); break;
+      case 'fountain': extra = buildFountain(); obj = extra.group; break;
+      case 'patio': obj = buildPatioTable(); break;
+      case 'pool': obj = buildPool(); break;
+      case 'golfcart': obj = buildGolfCart(); break;
+      case 'flag': obj = buildClubFlag(); break;
       case 'radar': {
         obj = new THREE.Group();
         const baseM = mk(0x3a4148, { rough: 0.45, metal: 0.6 });
@@ -404,6 +504,7 @@ export function buildEnvironment({ root, arena, map, dyn, renderer }) {
       root.add(obj);
       if (extra && extra.head) env.updaters.push((dt) => { extra.head.rotation.y += dt * 0.35; });
       if (extra && extra.rotors) env.updaters.push((dt) => { extra.rotors.rotation.y += dt * 0.6; });
+      if (extra && extra.jetMat) env.updaters.push((dt, time) => { extra.jetMat.opacity = 0.42 + 0.18 * Math.sin(time * 4.2); });
     }
   }
 

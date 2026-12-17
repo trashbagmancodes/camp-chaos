@@ -1,13 +1,15 @@
 // CAMP CHAOS — menu shell, online networking, armory, field manual and boot.
 import * as THREE from 'three';
 import { GameView } from './game.js';
+import { GameSim } from '../shared/sim.js';
 import { buildArena } from './world.js';
 import { buildSoldier } from './soldier.js';
 import { SoundFX } from './audio.js';
 import { esc, fmtTime, swatch } from './hud.js';
 import { COSMETIC_GROUPS, SLOTS, getCosmetic, normalizeEquipped, FREE_ITEMS, STARTING_COINS, COSMETIC_RARITY } from '../shared/cosmetics.js';
-import { MAP_INFO, getMap } from '../shared/maps.js';
+import { MAP_INFO, MAP_COUNT, getMap } from '../shared/maps.js';
 import { WEAPONS, RARITY } from '../shared/weapons.js';
+import { connectRealtime } from '../freebuff-realtime/browser.js';
 
 const $ = (id) => document.getElementById(id);
 const LS_ID = 'campchaos_identity', LS_PROF = 'campchaos_profile_v1', LS_SET = 'campchaos_settings';
@@ -46,7 +48,7 @@ function saveLocalProfile() { saveJSON(LS_PROF, localProfile); }
 const settings = (() => {
   const raw = loadJSON(LS_SET, null) || {};
   const s = Number(raw.sensitivity);
-  return { sensitivity: Number.isFinite(s) ? Math.max(0.4, Math.min(2.2, s)) : 1, muted: !!raw.muted };
+  return { sensitivity: Number.isFinite(s) ? Math.max(0.4, Math.min(2.2, s)) : 1, muted: !!raw.muted, firstPerson: !!raw.firstPerson };
 })();
 function saveSettings() { saveJSON(LS_SET, settings); }
 
@@ -54,27 +56,25 @@ const THEME_META = {
   desert: { grad: 'linear-gradient(135deg,#f0b26d,#c4763a 55%,#6a4e34)', color: '#ffb86b', tag: 'GOLDEN HOUR' },
   snow: { grad: 'linear-gradient(135deg,#eef8ff,#9cc2de 55%,#3f6484)', color: '#a9d8ff', tag: 'CRISP DAYLIGHT' },
   neon: { grad: 'linear-gradient(135deg,#5b2a9e,#24318c 50%,#e0397a)', color: '#ff62b4', tag: '02:40 · RAIN' },
+  warehouse: { grad: 'linear-gradient(135deg,#8b95a0,#4b5663 55%,#c48a3a)', color: '#ffc76b', tag: 'OVERCAST · STEEL' },
+  club: { grad: 'linear-gradient(135deg,#8fd0f2,#6aa35a 55%,#e7d6ad)', color: '#f2d78a', tag: 'BRIGHT MORNING' },
 };
 
 const app = {
   canvas: $('gl'), renderer: null, audio: null,
   identity, settings, profile: localProfile,
-  online: false, ws: null, lobbies: [], room: null, onlineCount: 0,
+  user: null, authChecked: false,
+  online: false, lobbies: [], room: null, onlineCount: 0,
+  rt: null, rtStatus: 'closed', rtReady: false, presence: [], rtRoom: '',
+  host: null, matchId: null, matchWatch: null, lobbyTimer: null,
   view: 'play', game: null,
   offlineCfg: { mapId: 0, bots: 5, kills: 25 },
   previewMap: 0, manualBuilt: false,
-  addOfflineCoins(amount, meta) {
+  addOfflineCoins(amount) {
     const amt = Math.max(0, Math.floor(amount || 0));
-    if (app.online && wsOpen() && meta) {
-      // Connected: pay practice rewards into the online wallet so both modes share one balance.
-      app.profile.coins += amt;
-      send({ t: 'practiceReward', kills: meta.kills, winner: !!meta.winner, reached: !!meta.reached });
-      updateCoinsUI();
-      return app.profile.coins;
-    }
     localProfile.coins = Math.max(0, localProfile.coins + amt);
     saveLocalProfile();
-    if (!app.online) app.profile = localProfile;
+    app.profile = localProfile;
     updateCoinsUI();
     return localProfile.coins;
   },
@@ -105,21 +105,21 @@ function buildSceneFor(mapId) {
   return { scene, arena, map };
 }
 function ensureBackdrop(mapId) {
-  mapId = Math.max(0, Math.min(2, Math.round(Number(mapId) || 0)));
+  mapId = Math.max(0, Math.min(MAP_COUNT - 1, Math.round(Number(mapId) || 0)));
   if (!bd.camera) bd.camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 800);
   bd.camera.fov = 52; bd.camera.aspect = window.innerWidth / Math.max(1, window.innerHeight); bd.camera.updateProjectionMatrix();
   if (!bd.scenes.has(mapId)) bd.scenes.set(mapId, buildSceneFor(mapId));
   if (bd.mapId !== mapId) {
     bd.cur = bd.scenes.get(mapId); bd.mapId = mapId; bd.t = 0;
   }
-  renderer.toneMappingExposure = bd.cur.map.theme === 'neon' ? 1.22 : bd.cur.map.theme === 'snow' ? 1.02 : 1.04;
+  renderer.toneMappingExposure = bd.cur.map.theme === 'neon' ? 1.22 : bd.cur.map.theme === 'snow' ? 1.02 : bd.cur.map.theme === 'warehouse' ? 1.08 : 1.04;
   if (!app.game) renderer.setSize(window.innerWidth, window.innerHeight, false);
   $('menu').classList.remove('hidden');
   document.body.classList.remove('in-match');
   updateBackdropCamera();
 }
 function setPreviewMap(mapId) {
-  mapId = Math.max(0, Math.min(2, Math.round(Number(mapId) || 0)));
+  mapId = Math.max(0, Math.min(MAP_COUNT - 1, Math.round(Number(mapId) || 0)));
   app.previewMap = mapId;
   if (!app.game) ensureBackdrop(mapId);
 }
@@ -164,144 +164,457 @@ function updateCoinsUI() {
   if (a) a.textContent = c;
   if (b) b.textContent = c;
 }
-function send(obj) {
-  if (app.ws && app.ws.readyState === 1) { try { app.ws.send(JSON.stringify(obj)); return true; } catch { /* ignore */ } }
-  return false;
-}
-const wsOpen = () => !!(app.ws && app.ws.readyState === 1);
-
-// ------------------------------------------------------------------ networking
+// ------------------------------------------------------------------ networking (Sites API + realtime)
 const net = { status: 'idle', error: '', timer: null };
+const HOST_SNAP_INTERVAL = 1 / 18; // snapshots per second sent by the host browser
+const CLIENT_INPUT_INTERVAL = 1 / 15; // inputs per second sent by each client browser
+let lobbyPolling = false, loadoutTimer = 0;
 
 function updateNetUI() {
   const el = $('foot-status');
   if (!el) return;
   if (net.status === 'file') el.innerHTML = '<b>STANDALONE FILE</b> · OFFLINE PRACTICE READY';
-  else if (net.status === 'online') el.innerHTML = `<b>ONLINE</b> · ${app.onlineCount} TROOPER${app.onlineCount === 1 ? '' : 'S'} IN BASE`;
-  else if (net.status === 'connecting') el.innerHTML = 'CONNECTING TO BASE…';
+  else if (net.status === 'online') el.innerHTML = `<b>ONLINE</b> · ${app.onlineCount} TROOPER${app.onlineCount === 1 ? '' : 'S'} IN LOBBIES`;
+  else if (net.status === 'connecting') el.innerHTML = 'STARTING SESSION…';
   else el.innerHTML = '<b>OFFLINE</b> · PRACTICE READY';
 }
 
-function connectOnline(manual = true) {
-  if (location.protocol === 'file:') { net.status = 'file'; renderOnlinePanel(); updateNetUI(); return; }
-  if (net.status === 'online' || net.status === 'connecting') return;
-  clearTimeout(net.timer);
-  net.status = 'connecting'; net.error = '';
-  renderOnlinePanel(); updateNetUI();
-  let ws;
-  try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'); }
-  catch { net.status = 'offline'; net.error = 'Could not reach the server.'; renderOnlinePanel(); updateNetUI(); scheduleReconnect(); return; }
-  app.ws = ws;
-  ws.onopen = () => {
-    if (app.ws !== ws) return;
-    net.status = 'online';
-    ws.send(JSON.stringify({ t: 'hello', pid: identity.pid, name: identity.name || 'Recruit' }));
-  };
-  ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onWs(m); };
-  ws.onclose = () => { if (app.ws !== ws) return; onSocketDown(); };
-  ws.onerror = () => { /* onclose follows */ };
+async function api(path, { method = 'GET', body, keepalive = false } = {}) {
+  const controller = keepalive ? null : new AbortController();
+  const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
+  const init = { method, credentials: 'same-origin', cache: 'no-store', headers: {} };
+  if (body !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
+  if (keepalive) init.keepalive = true; else init.signal = controller.signal;
+  try {
+    const res = await fetch(path, init);
+    let data = null; try { data = await res.json(); } catch { /* not JSON */ }
+    if (res.status === 401) handleSignedOut();
+    return { ok: res.ok, status: res.status, data };
+  } catch { return { ok: false, status: 0, data: null }; }
+  finally { if (timer) clearTimeout(timer); }
 }
-function scheduleReconnect() {
-  clearTimeout(net.timer);
-  if (location.protocol === 'file:') return;
-  net.timer = setTimeout(() => { if (!app.ws) connectOnline(false); }, 5000);
-}
-function onSocketDown() {
-  const wasOnline = net.status === 'online';
-  app.ws = null; app.online = false;
-  app.profile = localProfile;
-  updateCoinsUI();
-  net.status = 'offline';
-  if (!net.error) net.error = wasOnline ? 'Connection lost — trying to reconnect.' : 'Server not reachable right now.';
-  const inMatch = app.game && app.game.mode === 'online';
-  if (inMatch) {
-    const g = app.game; app.game = null;
-    try { g.dispose(); } catch { /* ignore */ }
-    showMenuBackdrop(app.previewMap);
-    toast('Connection lost — returned to base.', 'error');
-  }
-  app.room = null; app.lobbies = [];
-  if (!app.game) { $('menu').classList.remove('hidden'); if (app.view !== 'play') setTab('play', true); if (app.view === 'play') renderOnlinePanel(); }
-  updateNetUI();
-  if (app.view === 'armory') { renderShop(); }
-  scheduleReconnect();
+const apiErr = (res, fallback) => (res && res.data && typeof res.data.error === 'string' ? res.data.error : fallback);
+
+function applyUserToCallsign() {
+  if (identity.name || !app.user) return;
+  const suggested = String(app.user.name || '').toUpperCase().replace(/[^A-Z0-9 _\-.]/g, '').trim().slice(0, 18) || 'RECRUIT';
+  identity.name = suggested; saveIdentity();
+  const cs = $('callsign'); if (cs && document.activeElement !== cs) cs.value = suggested;
 }
 
-function onWs(m) {
-  if (!m || typeof m.t !== 'string') return;
-  switch (m.t) {
-    case 'welcome': {
-      app.online = true; net.status = 'online'; net.error = '';
-      if (m.pid && m.pid !== identity.pid) { identity.pid = m.pid; saveIdentity(); }
-      const cs = $('callsign');
-      if (m.name && document.activeElement !== cs) { identity.name = m.name; if (cs) cs.value = m.name; saveIdentity(); }
-      app.profile = cleanProfile(m.profile);
-      app.lobbies = Array.isArray(m.lobbies) ? m.lobbies : [];
-      app.onlineCount = m.online || 1;
-      updateCoinsUI(); updateNetUI(); renderOnlinePanel(); renderLobbyList();
-      if (app.view === 'armory') renderShop();
-      break;
-    }
-    case 'lobbies':
-      app.lobbies = Array.isArray(m.lobbies) ? m.lobbies : [];
-      app.onlineCount = m.online ?? app.onlineCount;
-      updateNetUI(); renderLobbyList();
-      break;
-    case 'profile':
-      app.profile = cleanProfile(m.profile);
-      if (m.note) { toast(m.note, 'ok'); audio.ui(); }
-      updateCoinsUI();
-      if (app.view === 'armory') renderShop();
-      if (app.room && app.room.state === 'waiting') renderOnlinePanel();
-      break;
-    case 'error':
-      toast(m.msg || 'Something went wrong.', 'error');
-      audio.error();
-      break;
-    case 'room': onRoom(m.room, m.you); break;
-    case 'gameStart': startOnlineGame(m); break;
-    case 'snap': if (app.game && app.game.mode === 'online') app.game.onSnapshot(m); break;
-    case 'ev': if (app.game && app.game.mode === 'online') app.game.handleEvents(m.ev || []); break;
-    case 'end': {
-      if (Number.isFinite(m.coins) && app.online) { app.profile.coins = m.coins; updateCoinsUI(); }
-      if (app.room) app.room.state = 'ended';
-      if (app.game && app.game.mode === 'online') app.game.onEnd(m);
-      break;
-    }
-    default: break;
-  }
+function handleSignedOut() {
+  closeRealtime(); stopHost(); stopMatchWatch(); disposeOnlineGame();
+  app.user = null; app.online = false; app.room = null; app.lobbies = []; app.presence = []; app.onlineCount = 0; app.matchId = null; app.profile = localProfile;
+  net.status = 'offline'; net.error = 'Session ended. Retry to reconnect.';
+  document.body.classList.remove('in-match');
+  ensureBackdrop(app.previewMap);
+  if (app.view !== 'play') setTab('play', true);
+  updateCoinsUI(); updateNetUI(); renderOnlinePanel();
+  if (app.view === 'armory') renderShop();
 }
 
-function onRoom(room, youId) {
-  if (room) {
-    if (youId) room.you = youId;
-    app.room = room;
-    if (room.state === 'waiting') {
-      if (app.game && app.game.mode === 'online') {
-        const g = app.game; app.game = null;
-        try { g.dispose(); } catch { /* ignore */ }
-        document.body.classList.remove('in-match');
+async function refreshSession() {
+  net.status = 'connecting'; net.error = ''; renderOnlinePanel(); updateNetUI();
+  const res = await api('/api/session');
+  app.authChecked = true;
+  if (!res.ok || !res.data || !res.data.user) {
+    if (net.status === 'connecting') { net.status = 'offline'; net.error = 'Could not start an online session.'; renderOnlinePanel(); updateNetUI(); }
+    return;
+  }
+  app.user = res.data.user; app.online = true; net.status = 'online';
+  applyUserToCallsign();
+  updateCoinsUI(); updateNetUI();
+  await refreshLobbies();
+  if (app.room) await refreshRoom(); else renderOnlinePanel();
+  if (app.view === 'armory') renderShop();
+}
+
+function startLobbyTimer() {
+  clearInterval(app.lobbyTimer);
+  app.lobbyTimer = setInterval(async () => {
+    if (lobbyPolling || !app.user || net.status !== 'online' || document.hidden) return;
+    lobbyPolling = true;
+    try {
+      if (app.room) await refreshRoom(); else await refreshLobbies();
+    } finally { lobbyPolling = false; }
+  }, 4000);
+}
+
+async function refreshLobbies() {
+  if (!app.user) return;
+  const res = await api('/api/lobbies');
+  if (!res.ok) return;
+  app.lobbies = Array.isArray(res.data.lobbies) ? res.data.lobbies : [];
+  app.onlineCount = Number(res.data.online) || 0;
+  const sig = JSON.stringify([app.onlineCount, app.lobbies]);
+  if (app.lobbySig === sig) return;
+  app.lobbySig = sig;
+  updateNetUI(); renderLobbyList();
+}
+
+async function refreshRoom() {
+  if (!app.room || !app.user) return;
+  const res = await api('/api/lobbies/' + app.room.id);
+  if (!res.ok) {
+    if (res.status === 404 || res.status === 403) handleLobbyClosed('That lobby closed.');
+    return;
+  }
+  if (!app.room || !app.user) return;
+  const room = res.data.room;
+  room.you = app.user.sub;
+  app.room = room;
+  reconcileRoom();
+}
+
+function disposeOnlineGame() {
+  if (app.game) { const g = app.game; app.game = null; try { g.dispose(); } catch { /* ignore */ } }
+}
+
+function roomRenderKey(r) {
+  return JSON.stringify([r.id, r.name, r.hostId, r.state, r.mapId, r.botCount, r.targetKills, (r.players || []).map((p) => [p.id, p.name, p.isHost, p.cos])]);
+}
+
+function reconcileRoom() {
+  const r = app.room; if (!r || !app.user) return;
+  if (r.state === 'waiting') {
+    if (app.game && app.game.mode === 'online') { disposeOnlineGame(); document.body.classList.remove('in-match'); }
+    stopHost(); stopMatchWatch(); app.matchId = null;
+    app.previewMap = r.mapId;
+    if (app.view !== 'play') setTab('play', true);
+    ensureBackdrop(r.mapId);
+    const key = roomRenderKey(r);
+    if (app.roomKey !== key) { app.roomKey = key; renderOnlinePanel(); }
+  } else if (r.state === 'playing') {
+    if (r.hostId === app.user.sub) {
+      if (!app.host) startHostMatch();
+      else if (!app.host.ended) {
+        const inRoom = new Set((r.players || []).map((p) => p.id));
+        for (const [pid, ent] of [...app.host.sim.players.entries()]) {
+          if (!ent.isBot && !inRoom.has(pid)) app.host.sim.removePlayer(pid);
+        }
       }
-      app.previewMap = room.mapId;
-      ensureBackdrop(room.mapId);
-      if (app.view !== 'play') setTab('play', true);
-      renderOnlinePanel();
+    } else if (!app.game) {
+      broadcast('sync', {});
     }
-  } else {
-    app.room = null;
-    if (app.game && app.game.mode === 'online') {
-      const g = app.game; app.game = null;
-      try { g.dispose(); } catch { /* ignore */ }
-      showMenuBackdrop(app.previewMap);
+  } else if (r.state === 'ended') {
+    if (app.game && app.game.mode === 'online' && !app.game.resultsOpen && Array.isArray(r.results)) {
+      app.game.onEnd({ results: r.results, winnerId: r.winnerId, reason: r.reason });
     }
-    if (!app.game) { $('menu').classList.remove('hidden'); if (app.view !== 'play') setTab('play', true); }
-    renderOnlinePanel();
   }
+}
+
+function handleLobbyClosed(msg) {
+  closeRealtime(); stopHost(); stopMatchWatch(); disposeOnlineGame();
+  const hadRoom = !!app.room;
+  app.room = null; app.presence = []; app.matchId = null;
+  document.body.classList.remove('in-match');
+  ensureBackdrop(app.previewMap);
+  if (app.view !== 'play') setTab('play', true);
+  if (msg && (hadRoom || app.room)) toast(msg, 'error');
+  renderOnlinePanel(); refreshLobbies();
+}
+
+// ------------------------------------------------------------------ realtime room
+function closeRealtime() {
+  if (app.rt) { const rt = app.rt; app.rt = null; try { rt.close(); } catch { /* ignore */ } }
+  app.rtRoom = ''; app.rtReady = false; app.rtStatus = 'closed';
+}
+function broadcast(event, data) {
+  if (!app.rt || !app.rtReady) return false;
+  try { return !!app.rt.broadcast(event, data); } catch { return false; }
+}
+function sendPresence() {
+  if (!app.rt || !app.rtReady) return;
+  try { app.rt.presence({ name: identity.name || 'Recruit' }); } catch { /* ignore */ }
+}
+function connectRoomRealtime(roomId) {
+  closeRealtime();
+  app.rtRoom = roomId;
+  app.rt = connectRealtime({
+    room: 'lobby:' + roomId,
+    onStatus: (status) => {
+      app.rtStatus = status;
+      if (status === 'connected') {
+        const wasReady = app.rtReady;
+        app.rtReady = true;
+        if (!wasReady) onRealtimeReady();
+      } else {
+        app.rtReady = false;
+        if (status === 'unauthorized') refreshRoom();
+      }
+    },
+    onMessage: (msg) => onRealtimeMessage(msg),
+  });
+}
+
+function onRealtimeReady() {
+  if (!app.room || !app.user) return;
+  sendPresence();
+  const isHost = app.room.hostId === app.user.sub;
+  if (app.room.state === 'playing') {
+    if (isHost && app.host) broadcast('start', app.host.startPayload);
+    else if (!isHost) broadcast('sync', {});
+  } else if (app.room.state === 'waiting') {
+    refreshRoom();
+  }
+}
+
+function onRealtimeMessage(msg) {
+  if (!msg || typeof msg !== 'object' || !app.room || !app.user) return;
+  if (msg.type === 'ready') { sendPresence(); return; }
+  if (msg.type === 'presence') { app.presence = Array.isArray(msg.members) ? msg.members : []; return; }
+  if (msg.type !== 'broadcast') return;
+  const event = msg.event;
+  const data = msg.data && typeof msg.data === 'object' ? msg.data : {};
+  const from = msg.userId;
+  if (event === 'lobby') { onLobbyEvent(data); return; }
+  if (event === 'snap') {
+    const g = app.game;
+    if (from !== app.room.hostId || !g || g.mode !== 'online' || g.resultsOpen) return;
+    g.onSnapshot(data.snap);
+    if (Array.isArray(data.ev) && data.ev.length) g.handleEvents(data.ev);
+    return;
+  }
+  if (event === 'ev') {
+    const g = app.game;
+    if (from === app.room.hostId && g && g.mode === 'online' && Array.isArray(data.ev)) g.handleEvents(data.ev);
+    return;
+  }
+  if (event === 'start') {
+    if (from === app.user.sub || (data.hostId && data.hostId !== app.room.hostId)) return;
+    if (app.game && app.matchId === data.matchId) return;
+    beginClientMatch(data);
+    return;
+  }
+  if (event === 'sync') {
+    const h = app.host;
+    if (app.room.hostId === app.user.sub && h && !h.ended) broadcast('start', h.startPayload);
+    return;
+  }
+  if (event === 'input') {
+    const h = app.host;
+    if (h && !h.ended && from && from !== app.user.sub) h.onInput(from, data);
+    return;
+  }
+  if (event === 'end') {
+    const g = app.game;
+    if (g && g.mode === 'online' && !g.resultsOpen) g.onEnd(data);
+  }
+}
+
+function onLobbyEvent(data) {
+  if (!app.room || typeof data.type !== 'string') return;
+  if (data.type === 'closed') { handleLobbyClosed('The host closed the lobby.'); return; }
+  if (data.type === 'started') {
+    refreshRoom();
+    if (app.user && app.room.hostId === app.user.sub) { if (!app.host) startHostMatch(); }
+    else if (!app.game) broadcast('sync', {});
+    return;
+  }
+  if (data.type === 'waiting') {
+    disposeOnlineGame(); stopHost(); stopMatchWatch(); app.matchId = null;
+    document.body.classList.remove('in-match');
+    refreshRoom();
+    return;
+  }
+  if (data.type === 'ended') {
+    const payload = { results: data.results || [], winnerId: data.winnerId, reason: data.reason };
+    app.room.state = 'ended'; app.room.results = payload.results; app.room.winnerId = payload.winnerId; app.room.reason = payload.reason;
+    const g = app.game;
+    if (g && g.mode === 'online' && !g.resultsOpen) g.onEnd(payload);
+    return;
+  }
+  if (data.type === 'update') refreshRoom();
+}
+
+// ------------------------------------------------------------------ lobby API actions
+function onJoinedRoom(room) {
+  if (!app.user) return;
+  app.room = { ...room, you: app.user.sub };
+  app.roomKey = roomRenderKey(app.room);
+  app.previewMap = app.room.mapId;
+  if (app.view !== 'play') setTab('play', true);
+  ensureBackdrop(app.room.mapId);
+  connectRoomRealtime(app.room.id);
+  renderOnlinePanel();
+  refreshLobbies();
+}
+
+async function createLobby() {
+  if (!app.user) return;
+  const name = (onlineUi.createName || '').trim() || `${identity.name || 'Recruit'}'s Squad`;
+  const res = await api('/api/lobbies', { method: 'POST', body: { name, callsign: identity.name || 'Recruit', mapId: onlineUi.createMap, bots: onlineUi.createBots, targetKills: onlineUi.createKills, cos: localProfile.equipped } });
+  if (!res.ok) { toast(apiErr(res, 'Could not open the lobby.'), 'error'); audio.error(); return; }
+  audio.ui(); onJoinedRoom(res.data.room);
+}
+
+async function joinLobby(id) {
+  if (!app.user) return;
+  const res = await api('/api/lobbies/' + encodeURIComponent(id) + '/join', { method: 'POST', body: { callsign: identity.name || 'Recruit', cos: localProfile.equipped } });
+  if (!res.ok) { toast(apiErr(res, 'Could not join that lobby.'), 'error'); audio.error(); refreshLobbies(); return; }
+  audio.ui(); onJoinedRoom(res.data.room);
+}
+
+async function updateLobby(patch) {
+  if (!app.room || !app.user) return;
+  const res = await api('/api/lobbies/' + app.room.id + '/update', { method: 'POST', body: patch });
+  if (!res.ok) { toast(apiErr(res, 'Could not update the lobby.'), 'error'); return; }
+  app.room = { ...res.data.room, you: app.user.sub };
+  app.roomKey = roomRenderKey(app.room);
+  app.previewMap = app.room.mapId;
+  ensureBackdrop(app.room.mapId);
+  renderOnlinePanel();
+}
+
+async function startLobby() {
+  if (!app.room || !app.user) return;
+  const res = await api('/api/lobbies/' + app.room.id + '/start', { method: 'POST', body: {} });
+  if (!res.ok) { toast(apiErr(res, 'Could not start the match.'), 'error'); return; }
+  app.room = { ...res.data.room, you: app.user.sub };
+  startHostMatch();
+}
+
+async function rematchLobby() {
+  if (!app.room || !app.user) return;
+  const res = await api('/api/lobbies/' + app.room.id + '/rematch', { method: 'POST', body: {} });
+  if (!res.ok) { toast(apiErr(res, 'Could not call a rematch.'), 'error'); return; }
+  disposeOnlineGame(); stopHost(); stopMatchWatch(); app.matchId = null;
+  document.body.classList.remove('in-match');
+  app.room = { ...res.data.room, you: app.user.sub };
+  app.roomKey = roomRenderKey(app.room);
+  ensureBackdrop(app.room.mapId);
+  if (app.view !== 'play') setTab('play', true);
+  renderOnlinePanel();
+}
+
+function syncLoadoutSoon() {
+  clearTimeout(loadoutTimer);
+  loadoutTimer = setTimeout(() => {
+    if (!app.room || !app.user) return;
+    api('/api/lobbies/' + app.room.id + '/loadout', { method: 'POST', body: { callsign: identity.name || 'Recruit', cos: localProfile.equipped } }).then((res) => {
+      if (res.ok && res.data && res.data.room && app.room) {
+        app.room = { ...res.data.room, you: app.user.sub };
+        app.roomKey = roomRenderKey(app.room);
+        if (app.room.state === 'waiting') renderOnlinePanel();
+      }
+    });
+  }, 450);
+}
+
+function leaveToMenu(msg) {
+  closeRealtime(); stopHost(); stopMatchWatch(); disposeOnlineGame();
+  const id = app.room && app.room.id;
+  app.room = null; app.presence = []; app.matchId = null;
+  if (id && app.user) api('/api/lobbies/' + id + '/leave', { method: 'POST', body: {}, keepalive: true });
+  document.body.classList.remove('in-match');
+  ensureBackdrop(app.previewMap);
+  if (app.view !== 'play') setTab('play', true);
+  if (msg) toast(msg, 'error');
+  renderOnlinePanel(); refreshLobbies();
+}
+
+// ------------------------------------------------------------------ host-authoritative match
+function stopHost() { if (app.host) app.host.ended = true; app.host = null; }
+function stopMatchWatch() { clearInterval(app.matchWatch); app.matchWatch = null; }
+
+function startMatchWatch() {
+  stopMatchWatch();
+  let hostMissingSince = 0;
+  app.matchWatch = setInterval(() => {
+    if (!app.room || !app.user || !app.game || app.game.mode !== 'online') { stopMatchWatch(); return; }
+    if (app.room.hostId === app.user.sub) return;
+    const now = Date.now();
+    const hostPresent = (app.presence || []).some((m) => m && m.userId === app.room.hostId);
+    if (hostPresent) hostMissingSince = 0; else if (!hostMissingSince) hostMissingSince = now;
+    const silentMs = performance.now() - (app.game.lastSnapAt || 0);
+    if ((hostMissingSince && now - hostMissingSince > 5000) || silentMs > 8000) leaveToMenu('The host left the match.');
+  }, 1000);
+}
+
+function startHostMatch() {
+  if (app.host || !app.room || !app.user || app.room.state !== 'playing') return;
+  const players = (app.room.players || []).filter((p) => p && p.id && !p.isBot).map((p) => ({ id: p.id, name: p.name || 'Recruit', cos: p.cos }));
+  if (!players.some((p) => p.id === app.user.sub)) return;
+  const startsIn = 8;
+  const sim = new GameSim({
+    mapId: app.room.mapId, players, botCount: Math.min(8, Number(app.room.botCount) || 0),
+    targetKills: Number(app.room.targetKills) || 25, duration: Number(app.room.duration) || 300, startsIn,
+  });
+  const roster = [...sim.players.values()].map((e) => ({ id: e.id, name: e.name, isBot: e.isBot, cos: e.cos }));
+  const matchId = randId(10);
+  const payload = {
+    matchId, mapId: app.room.mapId, targetKills: app.room.targetKills, duration: app.room.duration || 300,
+    startsIn, players: roster, roomName: app.room.name, hostId: app.user.sub, botCount: app.room.botCount,
+  };
+  app.host = {
+    sim, matchId, startPayload: payload, ended: false, last: performance.now(), acc: 0, sendAcc: 0, raf: 0,
+    onInput(id, data) { if (!this.ended) this.sim.setInput(id, data); },
+  };
+  app.matchId = matchId;
+  broadcast('start', payload);
+  startOnlineGame({ ...payload, you: app.user.sub, isHost: true });
+  app.host.raf = requestAnimationFrame(hostLoop);
+}
+
+function hostLoop() {
+  const h = app.host;
+  if (!h || h.ended) return;
+  const now = performance.now();
+  let dt = (now - h.last) / 1000; h.last = now;
+  if (!(dt > 0)) dt = 0;
+  if (dt > 0.1) dt = 0.1;
+  h.acc += dt;
+  const STEP = 1 / 30;
+  let steps = 0;
+  while (h.acc >= STEP && steps < 4) {
+    h.sim.step(STEP); h.acc -= STEP; steps++;
+    if (h.sim.ended) break;
+  }
+  if (steps === 4) h.acc = 0;
+  const evs = h.sim.drainEvents();
+  const endEv = evs.find((e) => e.type === 'end');
+  const normal = evs.filter((e) => e.type !== 'end');
+  const snap = h.sim.snapshot();
+  const g = app.game;
+  if (g && g.mode === 'online' && g.active) {
+    if (normal.length) g.handleEvents(normal);
+    g.onSnapshot(snap);
+  }
+  h.sendAcc += dt;
+  if (h.sendAcc >= HOST_SNAP_INTERVAL) {
+    h.sendAcc = 0;
+    if (!broadcast('snap', { snap, ev: normal })) broadcast('snap', { snap, ev: [] });
+  }
+  if (endEv) { finishHostMatch(endEv); return; }
+  if (!h.ended) h.raf = requestAnimationFrame(hostLoop);
+}
+
+function finishHostMatch(endEv) {
+  const h = app.host;
+  if (h) { h.ended = true; if (h.raf) cancelAnimationFrame(h.raf); }
+  const results = (endEv.results || []).map((r) => ({ id: r.id, name: r.name, isBot: r.isBot, kills: r.kills, deaths: r.deaths, hsKills: r.hsKills, bestStreak: r.bestStreak, winner: !!r.winner }));
+  const payload = { results, winnerId: endEv.winnerId, reason: endEv.reason };
+  broadcast('end', payload);
+  if (app.room) { app.room.state = 'ended'; app.room.results = results; app.room.winnerId = payload.winnerId; app.room.reason = payload.reason; }
+  if (app.room) {
+    const id = app.room.id;
+    api('/api/lobbies/' + id + '/end', { method: 'POST', body: payload }).then((res) => { if (!res.ok) console.warn('Could not save match results', res.status); });
+  }
+  const g = app.game;
+  if (g && g.mode === 'online' && !g.resultsOpen) g.onEnd(payload);
+}
+
+function beginClientMatch(data) {
+  if (!app.user || !app.room) return;
+  if (data.hostId !== app.room.hostId) return;
+  if (app.game && app.matchId === data.matchId) return;
+  app.matchId = data.matchId || randId(10);
+  startOnlineGame({ ...data, you: app.user.sub, isHost: false });
 }
 
 function startOfflineGame(cfg) {
   if (app.game) return;
-  cfg = { mapId: Math.max(0, Math.min(2, Number(cfg.mapId) || 0)), bots: Math.max(0, Math.min(8, Number(cfg.bots) || 0)), kills: [15, 25, 40].includes(Number(cfg.kills)) ? Number(cfg.kills) : 25 };
+  cfg = { mapId: Math.max(0, Math.min(MAP_COUNT - 1, Number(cfg.mapId) || 0)), bots: Math.max(0, Math.min(8, Number(cfg.bots) || 0)), kills: [15, 25, 40].includes(Number(cfg.kills)) ? Number(cfg.kills) : 25 };
   app.offlineCfg = cfg;
   app.previewMap = cfg.mapId;
   if (!app.online) app.profile = localProfile;
@@ -327,22 +640,36 @@ function startOnlineGame(m) {
   $('menu').classList.add('hidden');
   document.body.classList.add('in-match');
   audio.init();
-  const isHost = !!(app.room && app.room.hostId === m.you);
+  const isHost = !!(m.isHost || (app.user && m.hostId === app.user.sub));
+  app.matchId = m.matchId || app.matchId;
   const g = new GameView({
-    app, mode: 'online', mapId: m.mapId, you: m.you, roster: m.players || [], targetKills: m.targetKills, duration: m.duration,
+    app, mode: 'online', mapId: m.mapId, you: m.you, roster: m.players || [], targetKills: m.targetKills, duration: m.duration || 300,
     startsIn: m.startsIn, roomName: m.roomName || (app.room ? app.room.name : 'CAMP CHAOS'), isHost,
-    sendInput: (input) => { send({ t: 'input', ...input }); },
-    onRematch: () => { send({ t: 'rematch' }); },
+    inputInterval: isHost ? 0.033 : CLIENT_INPUT_INTERVAL,
+    interpDelay: isHost ? 0.055 : 0.085,
+    extrapMax: isHost ? 0.05 : 0.12,
+    sendInput: (input) => {
+      if (app.host && app.host.matchId === app.matchId) app.host.onInput(m.you, input);
+      else broadcast('input', input);
+    },
+    onRematch: () => { if (isHost) rematchLobby(); },
     onLeave: () => leaveGame(),
   });
   app.game = g;
+  if (!isHost) startMatchWatch();
 }
 
 function leaveGame() {
   const g = app.game;
   if (g) { app.game = null; try { g.dispose(); } catch (err) { console.warn(err); } }
   audio.uiBack();
-  if (app.room) { send({ t: 'leaveLobby' }); app.room = null; }
+  if (app.room && app.user) {
+    const id = app.room.id;
+    closeRealtime(); stopHost(); stopMatchWatch(); app.matchId = null;
+    app.room = null; app.presence = [];
+    api('/api/lobbies/' + id + '/leave', { method: 'POST', body: {}, keepalive: true });
+    refreshLobbies();
+  }
   document.body.classList.remove('in-match');
   app.previewMap = app.offlineCfg.mapId;
   ensureBackdrop(app.previewMap);
@@ -417,26 +744,27 @@ function renderOnlinePanel() {
       try { navigator.clipboard.writeText(r.id).then(() => toast('Lobby code copied: ' + r.id, 'ok')).catch(() => toast('Lobby code: ' + r.id)); }
       catch { toast('Lobby code: ' + r.id); }
     });
-    const nameI = $('rm-name'); if (nameI) nameI.addEventListener('change', () => { const v = nameI.value.trim(); if (v) send({ t: 'updateLobby', name: v }); });
-    const mapS = $('rm-map'); if (mapS) mapS.addEventListener('change', () => { audio.ui(); send({ t: 'updateLobby', mapId: Number(mapS.value) }); });
-    const botsS = $('rm-bots'); if (botsS) botsS.addEventListener('change', () => { audio.ui(); send({ t: 'updateLobby', bots: Number(botsS.value) }); });
-    const killsS = $('rm-kills'); if (killsS) killsS.addEventListener('change', () => { audio.ui(); send({ t: 'updateLobby', targetKills: Number(killsS.value) }); });
-    const start = $('btn-room-start'); if (start) start.addEventListener('click', () => { audio.ui(); if (!send({ t: 'start' })) toast('Not connected.', 'error'); });
+    const nameI = $('rm-name'); if (nameI) nameI.addEventListener('change', () => { const v = nameI.value.trim(); if (v) updateLobby({ name: v }); });
+    const mapS = $('rm-map'); if (mapS) mapS.addEventListener('change', () => { audio.ui(); updateLobby({ mapId: Number(mapS.value) }); });
+    const botsS = $('rm-bots'); if (botsS) botsS.addEventListener('change', () => { audio.ui(); updateLobby({ bots: Number(botsS.value) }); });
+    const killsS = $('rm-kills'); if (killsS) killsS.addEventListener('change', () => { audio.ui(); updateLobby({ targetKills: Number(killsS.value) }); });
+    const start = $('btn-room-start'); if (start) start.addEventListener('click', () => { audio.ui(); startLobby(); });
     const leave = $('btn-room-leave'); if (leave) leave.addEventListener('click', () => { leaveGame(); });
     return;
   }
   const head = (eyebrow, title, lede) => `<div class="eyebrow">${eyebrow}</div><h2>${title}</h2><p class="lede">${lede}</p>`;
   if (net.status === 'file') {
-    el.innerHTML = head('STANDALONE FILE MODE', 'ONLINE LOBBIES NEED <em>A SERVER</em>', 'You opened the single-file version straight from your computer, so there is no server for online rooms. The Field Exercise on the right is fully playable with bots, unlocks and the Armory.') + `
+    el.innerHTML = head('STANDALONE FILE MODE', 'ONLINE LOBBIES NEED <em>THE SITE</em>', 'You opened the single-file version straight from your computer, so there is no server for online rooms. The Field Exercise on the right is fully playable with bots, unlocks and the Armory.') + `
       <div class="net-line"><span class="dot bad"></span>NO SERVER CONNECTION</div>
-      <div class="empty-note">TO PLAY ONLINE:<br>1. Unzip the Railway package on a host (or run <b>npm start</b> locally).<br>2. Open the hosted link in your browser.<br>3. Send that link to friends — lobbies appear automatically.</div>`;
+      <div class="empty-note">TO PLAY ONLINE:<br>1. Open the hosted CAMP CHAOS site in your browser.<br>2. Open a lobby or join one.<br>3. Send friends the link — no sign-in needed.</div>`;
     return;
   }
-  if (net.status === 'online' && app.online) {
+  if (net.status === 'online' && app.user) {
     const openCount = app.lobbies.filter((l) => l.state === 'waiting').length;
-    el.innerHTML = head('MULTIPLAYER', 'LIVE <em>LOBBIES</em>', 'Jump into a room, or open your own and invite the squad. Bots fill empty seats so the party never dies.') + `
-      <div class="net-line"><span class="dot ok"></span>CONNECTED · ${app.onlineCount} ONLINE · ${openCount} RECRUITING</div>
-      <div class="sec-title">OPEN LOBBIES <small>${openCount} recruiting</small></div>
+    const who = esc(identity.name || app.user.name || 'TROOPER');
+    el.innerHTML = head('MULTIPLAYER · FAST 18 HZ HOST', 'LIVE <em>LOBBIES</em>', 'Jump into a room, or open your own and invite the squad. No sign-in needed — just pick a callsign and play.') + `
+      <div class="net-line"><span class="dot ok"></span>CONNECTED AS <b>${who}</b> · ${app.onlineCount} ONLINE · ${openCount} RECRUITING</div>
+      <div class="sec-title">OPEN LOBBIES <small>${openCount} recruiting · up to 5 humans</small></div>
       <div class="lobby-list" id="lobby-list"></div>
       <div class="sec-title">OR OPEN YOUR OWN</div>
       <form class="create-form" id="create-form" autocomplete="off">
@@ -447,12 +775,11 @@ function renderOnlinePanel() {
         <button class="btn btn-primary span3" type="submit">CREATE LOBBY</button>
       </form>`;
     renderLobbyList();
-    // Keep drafts while typing: a welcome message (e.g. after a callsign change) re-renders this panel.
     const crName = $('cr-name');
     if (crName) crName.addEventListener('input', () => { onlineUi.createName = crName.value.slice(0, 26); });
     ['cr-map', 'cr-bots', 'cr-kills'].forEach((id) => {
-      const el = $(id);
-      if (el) el.addEventListener('change', () => {
+      const node = $(id);
+      if (node) node.addEventListener('change', () => {
         onlineUi.createMap = Number($('cr-map').value); onlineUi.createBots = Number($('cr-bots').value); onlineUi.createKills = Number($('cr-kills').value);
       });
     });
@@ -460,31 +787,29 @@ function renderOnlinePanel() {
     if (list) list.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-join]');
       if (!btn || btn.disabled) return;
-      audio.ui();
-      if (!send({ t: 'joinLobby', lobbyId: btn.dataset.join })) toast('Not connected.', 'error');
+      audio.ui(); joinLobby(btn.dataset.join);
     });
     const form = $('create-form');
     if (form) form.addEventListener('submit', (e) => {
       e.preventDefault();
       onlineUi.createName = ($('cr-name').value || '').slice(0, 26);
       onlineUi.createMap = Number($('cr-map').value); onlineUi.createBots = Number($('cr-bots').value); onlineUi.createKills = Number($('cr-kills').value);
-      audio.ui();
-      if (!send({ t: 'createLobby', name: onlineUi.createName.trim() || `${identity.name || 'Recruit'}'s Squad`, mapId: onlineUi.createMap, bots: onlineUi.createBots, targetKills: onlineUi.createKills })) toast('Not connected.', 'error');
+      audio.ui(); createLobby();
     });
     return;
   }
   if (net.status === 'connecting') {
-    el.innerHTML = head('MULTIPLAYER', 'LIVE <em>LOBBIES</em>', 'Reaching base headquarters…') + `
-      <div class="net-line"><span class="dot wait"></span>CONNECTING TO SERVER…</div>
-      <div class="empty-note">Hold tight. If nothing happens in a few seconds, the server is probably asleep or unreachable — the Field Exercise on the right works any time.</div>`;
+    el.innerHTML = head('MULTIPLAYER', 'LIVE <em>LOBBIES</em>', 'Starting your online session…') + `
+      <div class="net-line"><span class="dot wait"></span>STARTING SESSION…</div>
+      <div class="empty-note">Hold tight. The Field Exercise on the right works any time.</div>`;
     return;
   }
   el.innerHTML = head('MULTIPLAYER', 'LIVE <em>LOBBIES</em>', 'Jump into a room, or open your own and invite the squad.') + `
-    <div class="net-line"><span class="dot bad"></span>${esc(net.error || 'Server not reachable right now.')}</div>
-    <div class="empty-note">No server? No problem — the Field Exercise on the right runs entirely on this machine with bots and full progression.</div>
-    <div class="room-actions"><button class="btn btn-primary" id="btn-retry">RETRY CONNECTION</button></div>`;
+    <div class="net-line"><span class="dot bad"></span>${esc(net.error || 'Could not reach the server.')}</div>
+    <div class="empty-note">No connection? No problem — the Field Exercise on the right runs entirely on this machine with bots and full progression.</div>
+    <div class="room-actions"><button class="btn btn-primary" id="btn-retry">RETRY</button></div>`;
   const retry = $('btn-retry');
-  if (retry) retry.addEventListener('click', () => { audio.ui(); connectOnline(true); });
+  if (retry) retry.addEventListener('click', () => { audio.ui(); refreshSession(); });
 }
 
 // ------------------------------------------------------------------ offline form
@@ -596,9 +921,7 @@ function renderShop() {
     }).join('');
   }
   const note = $('shop-note');
-  if (note) note.textContent = app.online && wsOpen()
-    ? 'CONNECTED — purchases and loadouts save to your online profile.'
-    : 'LOCAL PROFILE — purchases save in this browser. Earning credits: 25 for showing up, 8 per kill, 160 for winning, 40 more for hitting the kill target.';
+  if (note) note.textContent = 'LOCAL PROFILE — purchases save in this browser. Earning credits: 25 for showing up, 8 per kill, 160 for winning, 40 more for hitting the kill target.';
   updateCoinsUI();
   updateLoadout();
   setPreviewCos(app.profile.equipped);
@@ -606,14 +929,11 @@ function renderShop() {
 function shopAction(item) {
   if (!item) return;
   const owned = isOwned(item);
-  if (app.online && wsOpen()) {
-    if (!send({ t: owned ? 'equip' : 'buy', id: item.id })) toast('Not connected.', 'error');
-    return;
-  }
   if (owned) {
     localProfile.equipped[item.slot] = item.id;
     saveLocalProfile(); app.profile = localProfile;
     audio.ui(); renderShop();
+    if (app.room) syncLoadoutSoon();
   } else if (localProfile.coins >= item.price) {
     localProfile.coins -= item.price;
     if (!localProfile.owned.includes(item.id)) localProfile.owned.push(item.id);
@@ -622,6 +942,7 @@ function shopAction(item) {
     audio.ui();
     toast(`Unlocked ${item.name}`, 'ok');
     renderShop();
+    if (app.room) syncLoadoutSoon();
   } else {
     toast('Not enough credits. Go bonk some heads.', 'error');
     audio.error();
@@ -655,6 +976,7 @@ function buildManual() {
         <h3>TRICKS OF THE TRADE</h3>
         <p><b>Rocket jumps:</b> fire an RPG-9 Ironclad, AT-7, MGL-6 or M79B at the floor near your feet and the blast launches you sky-high. It costs health, so pack a snack.</p>
         <p><b>Jump pads:</b> glowing orange pads fling you onto container roofs, towers and kiosks. Great for grabbing the best pedestals.</p>
+        <p><b>View:</b> press <b>V</b> (or the <b>VIEW</b> button in the footer) to switch between third-person and first-person. In first-person your eye sits on the crosshair. The game remembers your choice.</p>
         <p><b>Pickups:</b> running dry on a map gun sends you back to the Junkr-40 automatically. Reload behind cover, not in the open lane.</p>
       </div>
     </div>
@@ -667,6 +989,7 @@ function buildManual() {
           <span><kbd>Q</kbd> or <kbd>MMB</kbd> alt-fire · each gun has its own trick</span>
           <span><kbd>Space</kbd> jump · <kbd>Shift</kbd> sprint</span>
           <span><kbd>R</kbd> reload · <kbd>E</kbd> swap weapon</span>
+          <span><kbd>V</kbd> switch 1st / 3rd person view</span>
           <span><kbd>Tab</kbd> hold for scoreboard</span>
           <span><kbd>Esc</kbd> pause / release mouse</span>
         </div>
@@ -705,6 +1028,18 @@ function updateMuteUI() {
   const b = $('btn-mute');
   if (b) b.textContent = 'SOUND: ' + (settings.muted ? 'OFF' : 'ON');
 }
+function updateViewUI() {
+  const b = $('btn-view');
+  if (b) b.textContent = 'VIEW: ' + (settings.firstPerson ? '1ST' : '3RD');
+  document.querySelectorAll('#off-view .seg-btn').forEach((x) => x.classList.toggle('active', (x.dataset.view === 'first') === !!settings.firstPerson));
+}
+function setFirstPerson(v) {
+  settings.firstPerson = !!v;
+  saveSettings();
+  updateViewUI();
+  if (app.game && app.game.onViewSettingChanged) app.game.onViewSettingChanged();
+}
+app.setFirstPerson = setFirstPerson;
 function onResize() {
   if (app.game) return;
   renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -746,17 +1081,15 @@ function wireEvents() {
   });
   const cs = $('callsign');
   if (cs) {
-    let helloDebounce = 0;
     cs.addEventListener('input', () => {
       let v = cs.value.toUpperCase().replace(/[^A-Z0-9 _\-.]/g, '').slice(0, 18);
       if (v !== cs.value) { const pos = cs.selectionStart; cs.value = v; try { cs.setSelectionRange(pos, pos); } catch { /* ignore */ } }
       identity.name = v.trim();
       saveIdentity();
-      clearTimeout(helloDebounce);
-      helloDebounce = setTimeout(() => { if (wsOpen()) send({ t: 'hello', pid: identity.pid, name: identity.name || 'Recruit' }); }, 450);
+      if (app.room) syncLoadoutSoon();
     });
     cs.addEventListener('blur', () => {
-      if (!identity.name) { identity.name = 'Recruit'; cs.value = 'Recruit'; saveIdentity(); if (wsOpen()) send({ t: 'hello', pid: identity.pid, name: identity.name }); }
+      if (!identity.name) { identity.name = 'Recruit'; cs.value = 'Recruit'; saveIdentity(); if (app.room) syncLoadoutSoon(); }
     });
   }
   const sens = $('sens');
@@ -771,6 +1104,16 @@ function wireEvents() {
     settings.muted = !settings.muted; saveSettings(); audio.setMuted(settings.muted); updateMuteUI();
     if (!settings.muted) { audio.init(); audio.ui(); }
   });
+  const viewBtn = $('btn-view');
+  if (viewBtn) viewBtn.addEventListener('click', () => {
+    setFirstPerson(!settings.firstPerson); audio.ui();
+  });
+  const offView = $('off-view');
+  if (offView) offView.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-view]');
+    if (!b) return;
+    setFirstPerson(b.dataset.view === 'first'); audio.ui();
+  });
   window.addEventListener('resize', onResize);
   window.addEventListener('pointerdown', () => audio.init(), { once: true });
   window.addEventListener('keydown', () => audio.init(), { once: true });
@@ -780,7 +1123,7 @@ function init() {
   const cs = $('callsign'); if (cs) cs.value = identity.name || '';
   const sens = $('sens'); if (sens) sens.value = settings.sensitivity;
   const sv = $('sens-val'); if (sv) sv.textContent = settings.sensitivity.toFixed(2);
-  updateMuteUI();
+  updateMuteUI(); updateViewUI();
   renderOffMaps(); renderOfflineValues(); renderOnlinePanel(); updateNetUI();
   wireEvents();
   ensureBackdrop(app.previewMap);
@@ -791,8 +1134,17 @@ function init() {
     net.status = 'file';
     renderOnlinePanel(); updateNetUI();
   } else {
-    connectOnline(true);
+    refreshSession().then(() => startLobbyTimer());
   }
+  window.addEventListener('pagehide', () => {
+    if (!app.room || !app.user) return;
+    try {
+      fetch('/api/lobbies/' + app.room.id + '/leave', {
+        method: 'POST', credentials: 'same-origin', keepalive: true,
+        headers: { 'Content-Type': 'application/json' }, body: '{}',
+      });
+    } catch { /* ignore */ }
+  });
 }
 
 init();

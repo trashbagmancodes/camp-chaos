@@ -1,0 +1,32 @@
+{
+  "name": "camp-chaos-local",
+  "main": "tools/local-worker.js",
+  "compatibility_date": "2026-10-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "single-page-application"
+  },
+  "vars": {
+    "APP_ORIGIN": "http://127.0.0.1:8787",
+    "FREEBUFF_CLIENT_ID": "local-test-client",
+    "FREEBUFF_ISSUER": "https://freebuff.com/oidc"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "camp-chaos-local",
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "REALTIME",
+        "class_name": "FreebuffRealtime",
+        "script_name": "freebuff-sites-realtime-local"
+      }
+    ]
+  }
+}

@@ -89,6 +89,24 @@ export function groundTexture(theme) {
         ctx.beginPath(); ctx.moveTo(x, 0); ctx.bezierCurveTo(x + 22, h * 0.3, x - 18, h * 0.6, x + 9, h); ctx.stroke();
       }
       ctx.globalAlpha = 1;
+    } else if (theme === 'warehouse') {
+      ctx.fillStyle = '#85837c'; ctx.fillRect(0, 0, w, h);
+      blotches(ctx, w, h, rand, 85, ['#77756e', '#95928a', '#6e6c66', '#9d998f', '#7d7b74'], 16, 72, 0.32);
+      speckles(ctx, w, h, rand, 950, ['#6a6862', '#a3a098', '#5d5c58', '#8f8c84'], 1, 2.6);
+      cracks(ctx, w, h, rand, 9, '#55534e', 0.5);
+      // slab expansion joints and worn safety lines
+      ctx.strokeStyle = '#5a5852'; ctx.globalAlpha = 0.5; ctx.lineWidth = 3;
+      for (const p of [0, 128, 256]) { ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(w, p); ctx.stroke(); ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, h); ctx.stroke(); }
+      ctx.globalAlpha = 0.32; ctx.fillStyle = '#d6a126'; ctx.fillRect(0, 242, w, 9); ctx.fillRect(242, 0, 9, h);
+      ctx.globalAlpha = 1;
+    } else if (theme === 'club') {
+      ctx.fillStyle = '#5d8d48'; ctx.fillRect(0, 0, w, h);
+      // mowing stripes
+      for (let x = 0; x < w; x += 64) { ctx.fillStyle = (x / 64) % 2 ? '#679a50' : '#558540'; ctx.globalAlpha = 0.55; ctx.fillRect(x, 0, 64, h); }
+      ctx.globalAlpha = 1;
+      blotches(ctx, w, h, rand, 78, ['#6aa053', '#4d7b3d', '#78a85b', '#466e37', '#5f9349'], 14, 60, 0.28);
+      speckles(ctx, w, h, rand, 1200, ['#86b565', '#406a35', '#5c9148', '#9cc477'], 1, 2.4);
+      speckles(ctx, w, h, rand, 130, ['#f4f0c8', '#f6d7e2', '#fff6a8'], 1.5, 3);
     } else {
       ctx.fillStyle = '#1b2232'; ctx.fillRect(0, 0, w, h);
       blotches(ctx, w, h, rand, 80, ['#232c40', '#141a28', '#202a3e', '#18202e'], 14, 60, 0.5);
@@ -243,6 +261,42 @@ export function materialTexture(mat) {
       for (let i = -h; i < w + h; i += 32) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + 16, 0); ctx.lineTo(i + 16 + h, h); ctx.lineTo(i + h, h); ctx.closePath(); ctx.fill(); }
     }));
     case 'plaster': return noiseConcrete('plaster', '#d8c6a4', '#b6a383', '#eadbc0', '#9d8a6c', 0.15);
+    case 'hedge': return cached('hedge', () => make(256, 256, (ctx, w, h) => {
+      const rand = rng(151);
+      ctx.fillStyle = '#39683a'; ctx.fillRect(0, 0, w, h);
+      blotches(ctx, w, h, rand, 90, ['#2d5831', '#4b7b43', '#35633a', '#5a8c4a', '#264c2a'], 8, 30, 0.5);
+      for (let i = 0; i < 420; i++) {
+        const x = rand() * w, y = rand() * h, a = rand() * 6.28, s = 3 + rand() * 5;
+        ctx.fillStyle = ['#4f8243', '#639a50', '#3a6d3a', '#2b5630'][Math.floor(rand() * 4)];
+        ctx.globalAlpha = 0.55 + rand() * 0.35;
+        ctx.beginPath(); ctx.ellipse(x, y, s, s * 0.5, a, 0, 7); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }));
+    case 'clubwall': return cached('clubwall', () => make(256, 256, (ctx, w, h) => {
+      const rand = rng(163);
+      ctx.fillStyle = '#e2d6b9'; ctx.fillRect(0, 0, w, h);
+      blotches(ctx, w, h, rand, 40, ['#d2c3a0', '#efe5cb', '#c9b993', '#e9ddc2'], 12, 44, 0.26);
+      speckles(ctx, w, h, rand, 260, ['#bfb08e', '#f5ecd6', '#a89774'], 1, 2.2);
+      ctx.strokeStyle = '#a59674'; ctx.globalAlpha = 0.5; ctx.lineWidth = 2.5;
+      for (let r = 0; r < 4; r++) {
+        const y = r * 64 + 64; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        for (let c = 0; c < 3; c++) { const x = c * 86 + (r % 2) * 43; ctx.beginPath(); ctx.moveTo(x, y - 64); ctx.lineTo(x, y); ctx.stroke(); }
+      }
+      ctx.globalAlpha = 1;
+    }));
+    case 'roofclub': return cached('roofclub', () => make(256, 256, (ctx, w, h) => {
+      const rand = rng(173);
+      ctx.fillStyle = '#4e352c'; ctx.fillRect(0, 0, w, h);
+      const tw = 32, th = 20;
+      for (let r = 0; r < 13; r++) for (let c = -1; c < 9; c++) {
+        const x = c * tw + (r % 2) * (tw / 2), y = r * th;
+        ctx.fillStyle = ['#6d4637', '#5b3b30', '#7a4f3c', '#644034', '#70483a'][Math.floor(rand() * 5)];
+        ctx.fillRect(x + 1, y + 1, tw - 2, th - 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(x + 1, y + th - 4, tw - 2, 3);
+      }
+      blotches(ctx, w, h, rand, 12, ['#3b281f', '#8a5c48'], 8, 26, 0.2);
+    }));
     default: return noiseConcrete('generic_' + mat, '#8a8a8a', '#6f6f6f', '#a0a0a0', '#555', 0.2);
   }
 }

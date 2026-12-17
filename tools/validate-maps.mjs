@@ -1,8 +1,9 @@
-import { getMap } from '../shared/maps.js';
+import { getMap, MAP_INFO } from '../shared/maps.js';
+import { rayBox } from '../shared/sim.js';
 import { MAP_WEAPONS } from '../shared/weapons.js';
 
 let failures = 0;
-for (let i = 0; i < 3; i++) {
+for (let i = 0; i < MAP_INFO.length; i++) {
   const m = getMap(i);
   console.log(`\nMAP ${i}: ${m.name} — blocks ${m.blocks.length}, pickups ${m.pickups.length}, pads ${m.jumpPads.length}, spawns ${m.spawnPoints.length}, nav ${m.navPoints.length}`);
   const guns = m.pickups.map((p) => p.gun);
@@ -30,6 +31,16 @@ for (let i = 0; i < 3; i++) {
   for (const [j, s] of m.spawnPoints.entries()) {
     const issue = solidAt(s.x, s.z, s.y, 1.8, 0.5);
     if (issue) { console.log(`  SPAWN ISSUE #${j} (${s.x}, ${s.z}) -> ${issue}`); failures++; }
+    // Spawns face the map centre (see sim.spawnEntity); no wall should sit right in the player's face.
+    const yaw = (Math.abs(s.x) + Math.abs(s.z) > 1) ? Math.atan2(s.x, s.z) : (s.yaw || 0);
+    const dx = -Math.sin(yaw), dz = -Math.cos(yaw), oy = s.y + 1.58;
+    let front = 6;
+    for (const b of m.boxes) {
+      if (b.maxY <= s.y + 0.3 || b.minY >= s.y + 1.8) continue;
+      const t = rayBox(s.x, oy, s.z, dx, 0, dz, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, front);
+      if (t !== null && t < front) front = t;
+    }
+    if (front < 2.0) { console.log(`  SPAWN VIEW BLOCKED #${j} (${s.x}, ${s.z}) wall ${front.toFixed(2)}m ahead`); failures++; }
   }
   for (const [j, n] of m.navPoints.entries()) {
     const issue = solidAt(n.x, n.z, 0, 1.8, 0.65);
