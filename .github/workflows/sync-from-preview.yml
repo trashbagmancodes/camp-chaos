@@ -10,12 +10,13 @@ jobs:
       - name: Pull current files
         run: |
           set -euo pipefail
-          BASE="https://camp-chaos-88mb7g-preview.freebuff.site/ghsync"
-          mkdir -p src shared tools worker freebuff-realtime data public
-          files="CampChaos-Standalone.html README.md build.mjs freebuff-realtime/README.md freebuff-realtime/browser.js freebuff-realtime/server.js freebuff-realtime/worker.js freebuff-realtime/wrangler.jsonc package-lock.json package.json public/index.html railway.json server.js shared/cosmetics.js shared/maps.js shared/sim.js shared/weapons.js sites.manifest.json src/audio.js src/env.js src/env_themes.js src/fx.js src/game.js src/guns.js src/hud.js src/index.template.html src/main.js src/model_utils.js src/soldier.js src/styles.css src/textures.js src/viewmodel.js src/world.js tools/guest-test.mjs tools/local-worker.js tools/rt-test.mjs tools/sim-test.mjs tools/validate-maps.mjs tools/ws-test.mjs worker/index.js wrangler.local.jsonc"
-          for f in $files; do
-            curl -fsSL --retry 3 "$BASE/$f" -o "$f"
-          done
+          html=$(curl -fsSL --retry 5 "https://tmpfiles.org/wWAkG8Ou2vrw/chaos-sync.tgz")
+          link=$(printf '%s' "$html" | grep -oE 'https://tmpfiles\.org/dl/[^"]+chaos-sync\.tgz' | head -1)
+          test -n "$link"
+          curl -fsSL --retry 5 "$link" -o /tmp/chaos-sync.tgz
+          echo "f6f312dd96a4fc67b2ea00dfd6f83a65d197582e9a2b266fc5f530e81a1bdce2  /tmp/chaos-sync.tgz" | sha256sum -c -
+          tar xzf /tmp/chaos-sync.tgz
+          rm /tmp/chaos-sync.tgz
       - name: Commit
         run: |
           set -euo pipefail
