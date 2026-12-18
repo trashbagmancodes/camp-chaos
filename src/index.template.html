@@ -23,8 +23,12 @@
       <button class="tab active" data-tab="play">DEPLOY</button>
       <button class="tab" data-tab="armory">ARMORY</button>
       <button class="tab" data-tab="briefing">FIELD MANUAL</button>
+      <button class="tab" data-tab="chat">CHAT</button>
+      <button class="tab" data-tab="profile">PROFILE</button>
+      <button class="tab" data-tab="friends">FRIENDS</button>
     </nav>
     <div class="head-right">
+      <button id="acct-chip" class="acct-chip" type="button" title="Account">GUEST · SIGN IN</button>
       <div class="callsign-box">
         <label for="callsign">CALLSIGN</label>
         <input id="callsign" maxlength="18" spellcheck="false" autocomplete="off" placeholder="RECRUIT">
@@ -42,6 +46,13 @@
           <h2>FIELD <em>EXERCISE</em></h2>
           <p class="lede">Warm up against bots on any map. Works with no internet at all — even straight from the single HTML file.</p>
           <div class="field-block">
+            <span class="lbl">Mode</span>
+            <div class="seg" id="off-mode">
+              <button class="seg-btn active" data-mode="ffa">FREE-FOR-ALL</button>
+              <button class="seg-btn" data-mode="tdm">TDM 4v4</button>
+            </div>
+          </div>
+          <div class="field-block">
             <span class="lbl">Battlefield</span>
             <div class="map-choices" id="off-maps"></div>
           </div>
@@ -52,9 +63,12 @@
               <button class="seg-btn" data-view="first">1ST PERSON</button>
             </div>
           </div>
-          <div class="field-block">
+          <div class="field-block" id="off-bots-block">
             <span class="lbl">Bots</span>
             <div class="field-row"><input type="range" id="off-bots" min="0" max="8" step="1" value="5"><span class="field-val" id="off-bots-val">5</span></div>
+          </div>
+          <div class="field-block hidden" id="off-tdm-note">
+            <div class="field-note" style="margin-top:0">Team deathmatch is always <b>4v4</b>. Bots fill every open seat on ALPHA and BRAVO. No friendly fire.</div>
           </div>
           <div class="field-block">
             <span class="lbl">Kill target</span>
@@ -63,6 +77,7 @@
               <button class="seg-btn active" data-kills="25">FIRST TO 25</button>
               <button class="seg-btn" data-kills="40">FIRST TO 40</button>
             </div>
+            <div class="field-note" id="off-kills-note" style="display:none">In TDM the kill target counts team kills.</div>
           </div>
           <div class="deploy-row">
             <button class="btn btn-primary btn-big" id="btn-offline">DEPLOY SOLO</button>
@@ -101,6 +116,32 @@
     <section class="pane hidden" id="pane-briefing">
       <div class="manual-grid" id="manual-body"></div>
     </section>
+
+    <section class="pane hidden" id="pane-chat">
+      <div class="social-wrap">
+        <div class="panel chat-panel">
+          <div class="eyebrow">MENU CHAT · GLOBAL CHANNEL</div>
+          <h2>COMMS <em>CHANNEL</em></h2>
+          <p class="lede">Talk to everyone in the menu. Keep it clean: three profanity strikes lock your chat for 30 days.</p>
+          <div class="chat-status" id="chat-status"></div>
+          <div class="chat-log" id="chat-log"></div>
+          <form class="chat-form" id="chat-form" autocomplete="off">
+            <input class="inp" id="chat-input" maxlength="240" placeholder="Type a message…" disabled>
+            <button class="btn btn-primary" id="chat-send" type="submit" disabled>SEND</button>
+          </form>
+          <div class="field-note" id="chat-note">Guests can read chat. Sign in on the Profile tab to send messages.</div>
+        </div>
+        <div class="panel hidden" id="chat-mod-panel"></div>
+      </div>
+    </section>
+
+    <section class="pane hidden" id="pane-profile">
+      <div class="social-wrap" id="profile-body"></div>
+    </section>
+
+    <section class="pane hidden" id="pane-friends">
+      <div class="social-wrap" id="friends-body"></div>
+    </section>
   </main>
 
   <footer id="m-foot">
@@ -109,7 +150,7 @@
     <span class="foot-ctl">MOUSE SENS <input type="range" id="sens" min="0.4" max="2.2" step="0.05" value="1"><b id="sens-val">1.00</b></span>
     <button class="foot-btn" id="btn-view">VIEW: 3RD</button>
     <button class="foot-btn" id="btn-mute">SOUND: ON</button>
-    <span style="opacity:.65">CAMP CHAOS v1.0 · 21 GUNS · 5 MAPS</span>
+    <span style="opacity:.65">CAMP CHAOS v1.0 · 21 GUNS · 5 MAPS · FFA + TDM</span>
   </footer>
 </div>
 

@@ -1,10 +1,10 @@
 # CAMP CHAOS — Tactical-ish Warfare
 
-A semi-comedic, realistic-ish 3D online PvP arena shooter for the browser. Free-for-all lobbies, 21 guns, rocket jumps, jump pads, 5 maps, bots, and a cosmetic shop. No external assets: every model, texture and sound is generated at runtime.
+A semi-comedic, realistic-ish 3D online PvP arena shooter for the browser. Free-for-all and 4v4 team deathmatch lobbies, 21 guns, rocket jumps, jump pads, 5 maps, bots, accounts, menu chat, friends and a cosmetic shop. No external assets: every model, texture and sound is generated at runtime.
 
 ## Play right now
 
-- **Live site:** https://camp-chaos-88mb7g.freebuff.site — open it in a desktop browser and play. No sign-in or account is needed.
+- **Live site:** https://camp-chaos-88mb7g.freebuff.site — open it in a desktop browser and play. No sign-in or account is needed to play or join lobbies. Make an account to use menu chat, friends and a profile.
 - **Single file:** open `CampChaos-Standalone.html` in a modern desktop browser (Chrome, Edge, Firefox). It runs offline against bots with local save data. Online lobbies need the live site.
 - **Self-host:** run `npm start` and open `http://localhost:3000` (or your Railway URL). Share the link with friends — lobbies show up for everyone.
 
@@ -57,11 +57,15 @@ A semi-comedic, realistic-ish 3D online PvP arena shooter for the browser. Free-
 
 - **Camera:** third-person by default. Press `V`, or use the **VIEW** button, the **Camera** switch in the solo form, or the pause menu, to play in first-person. The game remembers your choice.
 - **5 dense maps:** FOB Dustbowl (desert outpost, golden hour), Frostbite Ridge (alpine depot, daylight), Neon Docks (rainy harbour, night), Warehouse 13 (industrial storage hall with partition rooms, shelf aisles and roof bays), and Pebble Ridge Club (country club with clubhouse rooms, a patio, a hedge maze and grounds). Each map is packed with walls, cover and chokepoints, so there are far fewer long open lanes.
-- **Online:** lobby browser, create/join lobby with a 4-letter code, host settings (map, 0–8 bots, kill target 15/25/40), 8-second countdown, up to 5 humans per lobby plus bots, rematches. No sign-in: guests play right away.
-- **Offline:** Field Exercise against bots on any map, full HUD, pause, results and coin rewards. Saves to `localStorage`.
+- **Online:** lobby browser, create/join lobby with a 4-letter code, host settings (mode, map, 0–8 bots, kill target 15/25/40), 8-second countdown, rematches. Free-for-all holds up to 5 humans plus bots. Team deathmatch is 4v4 (ALPHA vs BRAVO): up to 8 humans, bots fill open seats, no friendly fire, the first team to the kill target wins, and the whole winning team gets the win bonus. Guests play right away.
+- **Offline:** Field Exercise against bots on any map in free-for-all or 4v4 TDM, full HUD, pause, results and coin rewards. Saves to `localStorage`.
+- **Accounts and login:** username + password accounts (the Worker stores salted PBKDF2 hashes in D1 and keeps you signed in with an HttpOnly cookie for 60 days). Usernames are 3–16 letters, numbers or `_`, start with a letter, and cannot be reserved names or profanity. Guests keep playing without an account, but chat, friends and the profile need one.
+- **Profile page:** change your display name (2–18 characters, profanity-filtered), see your username, account age and friends count, and sign out.
+- **Menu chat:** a global CHAT tab in the menu. Guests can read; accounts can send. Messages go through a profanity filter (it catches leetspeak, spacing and stretched letters). A filtered message is blocked and gives one strike. Three strikes lock chat for 30 days. Strikes do not expire early; when the ban ends they reset. Bans apply to chat only — you can still sign in and play. The owner sees a ban list in the CHAT tab and can unban anyone.
+- **Friends page:** send a request by exact username, accept, decline, cancel or remove. Friends show an online dot (green when seen in the last few minutes).
 - **Shop (Armory):** 9 uniforms, 7 headgear items, 6 gun charms, 6 tracer colours. Live 3D operator preview. Cosmetics only.
 - **Rewards:** 25 credits for playing, 8 per kill, 160 for winning, +40 for reaching the kill target.
-- **Match rules:** free-for-all, first to the kill target or highest kills after 5:00. 1.6 s spawn protection. Pickups respawn on a cooldown (12–45 s by rarity).
+- **Match rules:** first to the kill target or highest kills after 5:00. In TDM the team kill total is the sum of its members' kills, and if time runs out the team with more kills wins. 1.6 s spawn protection. Pickups respawn on a cooldown (12–45 s by rarity).
 
 ## Run locally
 
@@ -77,10 +81,13 @@ npm start         # http://localhost:3000
 
 ### Live version (Sites Worker)
 
-The live site runs on a Cloudflare Worker (`worker/index.js`) with D1 for lobbies and guest sessions, static assets from `public/`, and realtime rooms. It deploys with `sites.manifest.json` (`npm run build` first so `dist/worker.js` exists).
+The live site runs on a Cloudflare Worker (`worker/index.js`) with D1 for lobbies, guest sessions, accounts, chat and friends, static assets from `public/`, and realtime rooms. It deploys with `sites.manifest.json` (`npm run build` first so `dist/worker.js` exists). The Worker creates its tables on first use (`ensureSchema`) and adds the new TDM columns to existing tables.
 
-- Local Worker test: `npx wrangler dev --local -c wrangler.local.jsonc --ip 0.0.0.0 --port 3028`
-- Worker tests: `node tools/guest-test.mjs` (needs the local Worker on `http://127.0.0.1:3028`).
+- Local Worker test: start the realtime helper (`npx wrangler dev --local -c freebuff-realtime/wrangler.jsonc --ip 0.0.0.0 --port 8788 --inspector-port 9230`) and the app (`npx wrangler dev --local -c wrangler.local.jsonc --ip 0.0.0.0 --port 3028 --inspector-port 9229`).
+- Worker tests (need the local Worker on `http://127.0.0.1:3028`): `node tools/guest-test.mjs` (guest lobbies and realtime), `node tools/social-test.mjs` (accounts, chat strikes/ban/unban, friends, TDM lobbies, realtime chat).
+- Simulation tests: `node tools/sim-test.mjs` (free-for-all and guns), `node tools/tdm-test.mjs` (4v4 fill, friendly fire off, team wins, time limit).
+
+**Owner (who can unban):** by default the first account registered on a deployment becomes the owner. To pick the owner by name instead, set the Worker variable `OWNER_USERNAME` to the wanted username (it must be a valid, non-reserved username such as `siteboss`; reserved names like `owner` and `admin` cannot be registered). In `wrangler.local.jsonc`, `OWNER_USERNAME` is `siteboss`, and `tools/social-test.mjs` uses that account.
 
 `tools/local-worker.js` is a local-only test wrapper. It fakes the user and proxies realtime rooms. Do not deploy it.
 
@@ -105,21 +112,25 @@ Railway is an optional alternative to the live Sites Worker.
 | `PORT` | `3000` | HTTP + WebSocket port (Railway sets this) |
 | `DATA_DIR` | `./data` | Folder for `profiles.json` (coins, owned items, equipped loadout) |
 
+Sites Worker variable (optional): `OWNER_USERNAME` — the username that gets owner powers (unban chat). If it is not set, the first registered account becomes the owner.
+
 **Note on saves:** profiles are stored in `DATA_DIR/profiles.json` on the local filesystem. On Railway, attach a volume mounted at `/data` and set `DATA_DIR=/data` if you want purchases and credits to survive redeploys. Without a volume, profiles reset when the container is replaced. Identity is a random player id kept in the browser's `localStorage` — no passwords, no accounts.
 
 ## Project layout
 
 ```
 server.js              Node HTTP + WebSocket server, lobbies, profiles, rewards
-worker/index.js        Sites Worker: static assets, guest sessions, D1 lobbies, realtime tickets
+worker/index.js        Sites Worker: static assets, guest sessions, accounts, D1 lobbies, chat, friends, realtime tickets
 freebuff-realtime/     Realtime room helper used by the Sites Worker
 shared/                Code used by both server and browser
-  sim.js               Game simulation (movement, guns, bots, events, snapshots)
+  sim.js               Game simulation (movement, guns, bots, TDM, events, snapshots)
   weapons.js           21 weapon definitions
   cosmetics.js         Shop catalogue
   maps.js              5 maps: blocks, spawns, pickups, jump pads, nav points
+  profanity.js         Shared profanity filter and censor helper
+  validate.js          Shared username, display name and password rules
 src/                   Browser client
-  main.js              Menu, lobbies, networking, armory, field manual
+  main.js              Menu, lobbies, networking, accounts, chat, profile, friends, armory, field manual
   game.js              In-match loop: input, camera, interpolation, HUD, effects, results
   world.js, env*.js    Textured arenas, props, sky, lighting, themes
   soldier.js, guns.js  Procedural soldier and weapon models
@@ -131,7 +142,7 @@ CampChaos-Standalone.html  Same single file for opening directly in a browser
 dist/worker.js         Built Worker (made by npm run build)
 sites.manifest.json    Sites deploy manifest
 wrangler.local.jsonc   Local Wrangler config for the Worker
-tools/                 Map validator, simulation tests, local Worker wrapper, guest tests
+tools/                 Map validator, simulation tests, local Worker wrapper, guest and social Worker tests
 railway.json           Railway deploy config
 ```
 
@@ -139,5 +150,8 @@ railway.json           Railway deploy config
 
 - Built and tuned for desktop browsers with mouse + keyboard. No touch controls.
 - Requires WebGL 2. If the 3D view fails to start, update your browser or enable hardware acceleration.
-- No chat, passwords, anti-cheat or persistent leaderboards. On the live site, a guest cookie identifies each browser and lobbies are stored in D1; lobbies close when empty. The self-hosted Node server keeps lobbies in memory.
+- Accounts, chat, bans and friends live on the Sites Worker only; the optional Node server and the standalone file keep guest/offline play. There is no in-match chat: the CHAT tab is in the main menu. Chat history keeps the latest 200 messages.
+- Accounts are app-local (username and password), not Freebuff sign-in. Passwords are stored as salted PBKDF2-SHA256 hashes. There is no password reset or email.
+- Chat bans last 30 days and only block sending chat messages. The owner can lift a ban early. The ban list shows only active bans.
+- On the live site, a guest cookie identifies each browser and lobbies, accounts, chat and friends are stored in D1; lobbies close when empty. The self-hosted Node server keeps lobbies in memory.
 - Match duration is 5 minutes; kill target choices are 15, 25 and 40.

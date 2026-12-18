@@ -1,6 +1,6 @@
 // In-match client: rendering, camera, input, snapshots, effects and HUD.
 import * as THREE from 'three';
-import { GameSim, PLAYER, rayBox, aimOriginAt } from '../shared/sim.js';
+import { GameSim, PLAYER, rayBox, aimOriginAt, TEAM_NAMES } from '../shared/sim.js';
 import { getMap, MAP_COUNT } from '../shared/maps.js';
 import { getWeapon, RARITY, DEFAULT_WEAPON } from '../shared/weapons.js';
 import { getCosmetic, normalizeEquipped } from '../shared/cosmetics.js';
@@ -22,6 +22,7 @@ export class GameView {
     this.opts = opts;
     this.app = opts.app;
     this.mode = opts.mode || 'online';
+    this.matchMode = opts.matchMode === 'tdm' ? 'tdm' : 'ffa';
     this.mapId = clamp(Number(opts.mapId) || 0, 0, MAP_COUNT - 1);
     this.map = getMap(this.mapId);
     this.duration = opts.duration ?? 300;
@@ -56,19 +57,22 @@ export class GameView {
     this.tmpV = new THREE.Vector3(); this.tmpV2 = new THREE.Vector3(); this.tmpV3 = new THREE.Vector3();
 
     this.you = opts.you || 'local';
+    const tdm = this.matchMode === 'tdm';
     if (this.mode === 'offline') {
       this.sim = new GameSim({
-        mapId: this.mapId, players: [{ id: 'local', pid: this.app.identity.pid, name: this.app.identity.name, cos: this.app.profile.equipped }],
-        botCount: clamp(Math.round(opts.botCount ?? 5), 0, 8), targetKills: this.targetKills, duration: this.duration, startsIn: 2.8,
+        mapId: this.mapId, mode: this.matchMode, teamSize: 4,
+        players: [{ id: 'local', pid: this.app.identity.pid, name: this.app.identity.name, cos: this.app.profile.equipped, team: tdm ? 0 : null }],
+        botCount: tdm ? 0 : clamp(Math.round(opts.botCount ?? 5), 0, 8), targetKills: this.targetKills, duration: this.duration, startsIn: 2.8,
       });
       this.you = 'local';
-      this.roster = new Map([...this.sim.players.values()].map((e) => [e.id, { id: e.id, name: e.name, isBot: e.isBot, cos: e.cos }]));
+      this.roster = new Map([...this.sim.players.values()].map((e) => [e.id, { id: e.id, name: e.name, isBot: e.isBot, cos: e.cos, team: e.team }]));
       this.latestSnap = this.sim.snapshot();
       this.snaps = [this.latestSnap];
     } else {
-      this.roster = new Map((opts.roster || []).map((p) => [p.id, { id: p.id, name: p.name, isBot: p.isBot, cos: normalizeEquipped(p.cos) }]));
+      this.roster = new Map((opts.roster || []).map((p) => [p.id, { id: p.id, name: p.name, isBot: p.isBot, cos: normalizeEquipped(p.cos), team: p.team === 0 || p.team === 1 ? p.team : null }]));
     }
-    this.youInfo = this.roster.get(this.you) || { id: this.you, name: this.app.identity.name, cos: this.app.profile.equipped };
+    this.youInfo = this.roster.get(this.you) || { id: this.you, name: this.app.identity.name, cos: this.app.profile.equipped, team: tdm ? 0 : null };
+    this.myTeam = tdm ? (this.youInfo.team === 0 || this.youInfo.team === 1 ? this.youInfo.team : 0) : null;
     const localSim = this.mode === 'offline' ? this.sim.players.get(this.you) : null;
     if (localSim) { this.yaw = localSim.yaw; this.pitch = localSim.pitch; }
 
@@ -114,26 +118,39 @@ export class GameView {
     this.hud['hud-match'].textContent = this.map.name.toUpperCase();
     this.hud['hud-goal'].textContent = this.targetKills;
     this.hud['hud-objective-k'].textContent = this.targetKills;
+    if (tdm) {
+      this.hud['hud-objective'].innerHTML = `FIRST TEAM TO <b id="hud-objective-k">${this.targetKills}</b> KILLS · 4v4`;
+      this.hud['hud-objective-k'] = document.getElementById('hud-objective-k');
+    } else {
+      this.hud['hud-teamscore'].style.display = 'none';
+    }
     this.hud['hud-total'].textContent = this.roster.size;
     this.mmBase = buildMinimapBase(this.mapId, 180);
     this.mmCtx = this.hud.minimap.getContext('2d');
 
     // ---------------- soldiers + tags
     for (const info of this.roster.values()) {
-      const isEnemy = info.id !== this.you;
+      const isSelf = info.id === this.you;
+      const isEnemy = !isSelf && (tdm ? info.team !== this.myTeam : true);
       const model = buildSoldier(info.cos, { enemy: isEnemy });
       model.root.visible = false;
       this.scene.add(model.root);
       const ent = {
-        info, model, enemy: isEnemy, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, ready: false,
+        info, model, enemy: isEnemy, ally: !isSelf && !isEnemy, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, ready: false,
         phase: Math.random() * 6, flashUntil: 0, lastShot: -99, recoil: 0, spin: 0, tag: null,
       };
-      if (isEnemy) {
+      if (!isSelf) {
         const tag = document.createElement('div');
-        tag.className = 'enemy-tag';
-        tag.innerHTML = `<div class="et-name"><span class="et-dot"></span><span class="et-label">${esc(info.name)}${info.isBot ? '<em>BOT</em>' : ''}</span></div><div class="et-hp"><i></i></div><div class="et-status"></div>`;
+        if (isEnemy) {
+          tag.className = 'enemy-tag';
+          tag.innerHTML = `<div class="et-name"><span class="et-dot"></span><span class="et-label">${esc(info.name)}${info.isBot ? '<em>BOT</em>' : ''}</span></div><div class="et-hp"><i></i></div><div class="et-status"></div>`;
+          ent.tagBar = tag.querySelector('.et-hp i'); ent.tagLabel = tag.querySelector('.et-label'); ent.tagStatus = tag.querySelector('.et-status');
+        } else {
+          tag.className = 'ally-tag';
+          tag.innerHTML = `<div class="at-name"><span class="at-dot"></span><span>${esc(info.name)}${info.isBot ? '<em>BOT</em>' : ''}</span></div>`;
+        }
         this.hud.tags.appendChild(tag);
-        ent.tag = tag; ent.tagBar = tag.querySelector('.et-hp i'); ent.tagLabel = tag.querySelector('.et-label'); ent.tagStatus = tag.querySelector('.et-status');
+        ent.tag = tag;
         this.tags.push(ent);
       }
       this.entities.set(info.id, ent);
@@ -502,6 +519,7 @@ export class GameView {
       const sx = (v.x * 0.5 + 0.5) * W, sy = (-v.y * 0.5 + 0.5) * H;
       ent.tag.style.display = 'block';
       ent.tag.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      if (ent.ally) continue; // teammates get a simple blue name tag, no health bar or status
       if (ent._lastHp !== st.hp) { ent._lastHp = st.hp; ent.tagBar.style.width = clamp(st.hp, 0, 100) + '%'; ent.tagBar.style.background = st.hp > 60 ? '#ff5a4d' : st.hp > 30 ? '#ffb347' : '#ff2a2a'; }
       if (ent._lastW !== st.w) { ent._lastW = st.w; const ww = getWeapon(st.w); ent.tagLabel.innerHTML = `${esc(ent.info.name)}${ent.info.isBot ? '<em>BOT</em>' : ''}<small>${esc(ww.name)}</small>`; }
       const statusBits = [];
@@ -574,6 +592,15 @@ export class GameView {
       refs['hud-timer'].textContent = fmtTime(latest.tl);
       refs['hud-timer'].classList.toggle('low', latest.tl <= 30);
       refs['hud-timer-wrap'].classList.toggle('urgent', latest.tl <= 30);
+      if (this.matchMode === 'tdm' && refs['hud-teamscore']) {
+        const ts = latest.ts || [0, 0];
+        const my = this.myTeam, other = 1 - my;
+        const key = ts[0] + ':' + ts[1];
+        if (this._lastTeamScore !== key) {
+          this._lastTeamScore = key;
+          refs['hud-teamscore'].innerHTML = `<span class="team-label t${my}">${TEAM_NAMES[my]} ${ts[my]}</span><i>:</i><span class="team-label t${other}">${ts[other]} ${TEAM_NAMES[other]}</span>`;
+        }
+      }
       const w = getWeapon(local.w);
 
       // damage + alive transitions
@@ -728,10 +755,13 @@ export class GameView {
       ctx.fillStyle = '#ffd166'; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.arc(px(pk.x), pz(pk.z), 1.5, 0, 7); ctx.fill();
     }
     ctx.globalAlpha = 1;
-    // enemies
+    // enemies (red) and teammates (blue in TDM)
+    const tdm = this.matchMode === 'tdm';
     for (const p of latest.p) {
       if (p.i === this.you || !p.alive) continue;
-      ctx.fillStyle = '#ff4b3e'; ctx.strokeStyle = 'rgba(0,0,0,0.65)'; ctx.lineWidth = 1.2;
+      const info = this.roster.get(p.i);
+      const isAlly = tdm && info && info.team === this.myTeam;
+      ctx.fillStyle = isAlly ? '#5cc8ff' : '#ff4b3e'; ctx.strokeStyle = 'rgba(0,0,0,0.65)'; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.arc(px(p.x), pz(p.z), 2.7, 0, 7); ctx.fill(); ctx.stroke();
       if (p.mk > 0) { ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(px(p.x), pz(p.z), 5.2, 0, 7); ctx.stroke(); }
       if (p.sl) { ctx.strokeStyle = '#8fd3ff'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(px(p.x), pz(p.z), 7, 0, 7); ctx.stroke(); }
@@ -987,42 +1017,71 @@ export class GameView {
   updateScoreboard() {
     const latest = this.latestSnap;
     if (!latest) return;
-    const rows = [...latest.p].sort((a, b) => b.k - a.k || a.d - b.d).map((p, i) => {
+    const tdm = this.matchMode === 'tdm';
+    const teamOf = (p) => {
+      const info = this.roster.get(p.i);
+      if (info && (info.team === 0 || info.team === 1)) return info.team;
+      return p.tm === 0 || p.tm === 1 ? p.tm : 0;
+    };
+    const row = (p, rank) => {
       const info = this.roster.get(p.i);
       return `<tr class="${p.i === this.you ? 'me' : ''} ${p.alive ? '' : 'out'}">
-        <td class="rk">${i + 1}</td>
+        <td class="rk">${rank}</td>
+        ${tdm ? `<td><span class="team-label t${teamOf(p)}">${TEAM_NAMES[teamOf(p)]}</span></td>` : ''}
         <td class="nm">${esc(info ? info.name : p.i)}${info && info.isBot ? ' <em>BOT</em>' : (p.i === this.you ? ' <em class="you-tag">YOU</em>' : '')}</td>
         <td class="wcol">${esc(getWeapon(p.w).name)}</td>
         <td>${p.k}</td><td>${p.d}</td><td>${p.k}/${this.targetKills}</td><td>×${p.st}</td>
       </tr>`;
-    }).join('');
-    this.hud.scoreboard.innerHTML = `<div class="sb-card"><div class="sb-head"><span>FIELD STANDINGS</span><em>${esc(this.map.name)} · first to ${this.targetKills}</em></div>
-      <table><thead><tr><th>#</th><th>CALLSIGN</th><th>WEAPON</th><th>KILLS</th><th>DEATHS</th><th>PROGRESS</th><th>STREAK</th></tr></thead><tbody>${rows}</tbody></table>
+    };
+    const ts = latest.ts || [0, 0];
+    let rows;
+    if (tdm) {
+      const group = (team) => {
+        const list = latest.p.filter((p) => teamOf(p) === team).sort((a, b) => b.k - a.k || a.d - b.d);
+        return `<tr class="sb-team-row"><td colspan="8"><span class="team-label t${team}">${TEAM_NAMES[team]} · ${ts[team]} TEAM KILLS</span></td></tr>` + list.map((p, i) => row(p, i + 1)).join('');
+      };
+      rows = group(0) + group(1);
+    } else {
+      rows = [...latest.p].sort((a, b) => b.k - a.k || a.d - b.d).map((p, i) => row(p, i + 1)).join('');
+    }
+    const head = tdm ? `team deathmatch · first team to ${this.targetKills}` : `first to ${this.targetKills}`;
+    this.hud.scoreboard.innerHTML = `<div class="sb-card"><div class="sb-head"><span>${tdm ? 'TEAM STANDINGS' : 'FIELD STANDINGS'}</span><em>${esc(this.map.name)} · ${head}</em></div>
+      <table><thead><tr><th>#</th>${tdm ? '<th>TEAM</th>' : ''}<th>CALLSIGN</th><th>WEAPON</th><th>KILLS</th><th>DEATHS</th><th>PROGRESS</th><th>STREAK</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="sb-foot">Hold TAB to view · release to close</div></div>`;
   }
 
   // ------------------------------------------------------------------ end states / modals
+  reachedTarget(mine, data) {
+    if (data.reason !== 'kills') return false;
+    if (this.matchMode === 'tdm') {
+      const scores = Array.isArray(data.teamScores) ? data.teamScores : null;
+      const my = this.myTeam;
+      if (scores && (my === 0 || my === 1)) return (scores[my] || 0) >= this.targetKills;
+      return !!mine.winner;
+    }
+    return mine.kills >= this.targetKills;
+  }
   finishOffline(ev) {
     if (this.resultsOpen || this._ending) return;
     this._ending = true;
     const mine = ev.results.find((r) => r.id === this.you) || { kills: 0, winner: false };
-    const reached = ev.reason === 'kills' && mine.kills >= this.targetKills;
+    const reached = this.reachedTarget(mine, ev);
     const reward = 25 + mine.kills * 8 + (mine.winner ? 160 : 0) + (reached ? 40 : 0);
     let coins = 0;
     try { coins = this.app.addOfflineCoins ? this.app.addOfflineCoins(reward, { kills: mine.kills, winner: !!mine.winner, reached }) : 0; } catch { coins = 0; }
-    this.showResults({ results: ev.results, winnerId: ev.winnerId, reason: ev.reason, reward, coins, mode: 'offline' });
+    this.showResults({ results: ev.results, winnerId: ev.winnerId, winnerTeam: ev.winnerTeam, teamScores: ev.teamScores, reason: ev.reason, reward, coins, mode: 'offline' });
   }
   onEnd(data) {
     if (!this.active) return;
     const results = data.results || [];
     const mine = results.find((r) => r.id === this.you) || { kills: 0, winner: false };
-    const reached = data.reason === 'kills' && mine.kills >= this.targetKills;
+    const reached = this.reachedTarget(mine, data);
     const reward = Number.isFinite(data.reward) && data.reward > 0 ? data.reward : 25 + mine.kills * 8 + (mine.winner ? 160 : 0) + (reached ? 40 : 0);
     let coins = data.coins;
     if (!Number.isFinite(coins)) {
       try { coins = this.app.addOfflineCoins ? this.app.addOfflineCoins(reward, { kills: mine.kills, winner: !!mine.winner, reached }) : 0; } catch { coins = 0; }
     }
-    this.showResults({ results, winnerId: data.winnerId, reason: data.reason, reward, coins, mode: 'online' });
+    this.showResults({ results, winnerId: data.winnerId, winnerTeam: data.winnerTeam, teamScores: data.teamScores, reason: data.reason, reward, coins, mode: 'online' });
   }
   showResults(data) {
     if (this.resultsOpen) return;
@@ -1038,6 +1097,7 @@ export class GameView {
     this.modalEl.innerHTML = resultsHtml({
       results: data.results || [], winnerId: data.winnerId, reason: data.reason, reward: data.reward || 0,
       coins: data.coins ?? 0, mode: data.mode || this.mode, isHost: this.isHost, targetKills: this.targetKills, mapId: this.mapId,
+      matchMode: this.matchMode, winnerTeam: data.winnerTeam ?? null, teamScores: data.teamScores,
     });
     this.modalEl.classList.remove('hidden');
     if (document.pointerLockElement === this.canvas) { try { document.exitPointerLock(); } catch { /* ignore */ } }
@@ -1055,6 +1115,7 @@ export class GameView {
     this.modalEl.innerHTML = briefingHtml({
       mapId: this.mapId, mode: this.mode, players: [...this.roster.values()], targetKills: this.targetKills,
       duration: this.duration, startsIn: this.latestSnap ? this.latestSnap.startsIn : (this.opts.startsIn ?? 4), roomName: this.roomName,
+      matchMode: this.matchMode,
     });
     this.modalEl.classList.remove('hidden');
     const btn = this.modalEl.querySelector('#btn-deploy');

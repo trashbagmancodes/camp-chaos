@@ -1,4 +1,6 @@
 node_modules/
+.wrangler/
+dist/
 data/profiles.json
 data/profiles.json.tmp
 release/

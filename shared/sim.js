@@ -14,6 +14,10 @@ const H = PLAYER.height;
 const EYE = PLAYER.eye;
 const TICK_CAP = 0.05;
 
+// Team deathmatch is always 4v4. Bots fill every open seat.
+export const TDM_TEAM_SIZE = 4;
+export const TEAM_NAMES = ['ALPHA', 'BRAVO'];
+
 // Shoulder offset of the centre-screen aim point. It eases from hip to ADS so the eye never snaps.
 export const AIM = { hipSide: 0.72, adsSide: 0.55, hipUp: 0.32, adsUp: 0.24, blend: 13, edge: 0.12, bodySide: 0.26 };
 export function aimOffsets(adsT) {
@@ -104,6 +108,10 @@ export class GameSim {
   constructor(opts = {}) {
     this.mapId = clamp(Math.round(opts.mapId ?? 0), 0, MAP_COUNT - 1);
     this.map = getMap(this.mapId);
+    this.mode = opts.mode === 'tdm' ? 'tdm' : 'ffa';
+    this.teamSize = clamp(Math.round(opts.teamSize ?? TDM_TEAM_SIZE), 1, TDM_TEAM_SIZE);
+    this.teamKills = [0, 0];
+    this.winnerTeam = null;
     this.duration = opts.duration ?? 300;
     this.targetKills = opts.targetKills ?? 25;
     this.timeLeft = this.duration;
@@ -124,18 +132,32 @@ export class GameSim {
     for (const p of opts.players || []) {
       this.addPlayer({ ...p, isBot: false });
     }
-    const botCount = clamp(Math.round(opts.botCount ?? 0), 0, 12);
-    for (let i = 0; i < botCount; i++) this.addBot();
+    if (this.mode === 'tdm') {
+      for (let team = 0; team < 2; team++) {
+        let seated = 0;
+        for (const e of this.players.values()) if (e.team === team) seated++;
+        for (let i = seated; i < this.teamSize; i++) this.addBot(team);
+      }
+    } else {
+      const botCount = clamp(Math.round(opts.botCount ?? 0), 0, 12);
+      for (let i = 0; i < botCount; i++) this.addBot();
+    }
   }
 
   addPlayer(profile) {
     let id = String(profile.id);
     if (this.players.has(id)) id = `${id}_${Math.floor(Math.random() * 1000)}`;
+    let team = null;
+    if (this.mode === 'tdm') {
+      if (profile.team === 0 || profile.team === 1) team = profile.team;
+      else team = this.openTeam();
+    }
     const e = {
       id,
       pid: profile.pid ?? null,
       name: String(profile.name || 'Recruit').slice(0, 20),
       isBot: !!profile.isBot,
+      team,
       cos: normalizeEquipped(profile.cos),
       x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0,
       hp: PLAYER.maxHp, alive: true, kills: 0, deaths: 0, hsKills: 0, streak: 0, bestStreak: 0,
@@ -156,11 +178,23 @@ export class GameSim {
     return e;
   }
 
-  addBot() {
+  addBot(team = null) {
     const idx = this.nextBotNum++;
     const id = `bot_${idx + 1}`;
     const name = BOT_NAMES[(idx + this.botSeed) % BOT_NAMES.length];
-    return this.addPlayer({ id, name, isBot: true, cos: botLook(idx + this.botSeed) });
+    return this.addPlayer({ id, name, isBot: true, cos: botLook(idx + this.botSeed), team });
+  }
+
+  openTeam() {
+    let n0 = 0, n1 = 0;
+    for (const e of this.players.values()) { if (e.team === 0) n0++; else if (e.team === 1) n1++; }
+    return n0 <= n1 ? 0 : 1;
+  }
+
+  isEnemy(a, b) {
+    if (!a || !b || a.id === b.id) return false;
+    if (this.mode !== 'tdm') return true;
+    return a.team !== b.team;
   }
 
   removePlayer(id) {
@@ -178,13 +212,17 @@ export class GameSim {
     let best = pts[Math.floor(Math.random() * pts.length)];
     let bestScore = -1;
     for (const p of pts) {
-      let nearest = 99;
+      let nearestEnemy = 99, nearestMate = 99;
       for (const o of this.players.values()) {
         if (o === e || !o.alive) continue;
         const d = Math.hypot(o.x - p.x, o.z - p.z) + Math.abs(o.y - p.y) * 2;
-        if (d < nearest) nearest = d;
+        if (this.isEnemy(e, o)) { if (d < nearestEnemy) nearestEnemy = d; }
+        else if (d < nearestMate) nearestMate = d;
       }
-      const score = Math.min(nearest, 30) + Math.random() * 4;
+      // In TDM prefer a spawn that is far from enemies and near the squad.
+      const score = this.mode === 'tdm'
+        ? Math.min(nearestEnemy, 30) + Math.min(nearestMate, 22) * 0.12 + Math.random() * 4
+        : Math.min(nearestEnemy, 30) + Math.random() * 4;
       if (score > bestScore) { bestScore = score; best = p; }
     }
     return best;
@@ -248,7 +286,7 @@ export class GameSim {
     for (const e of this.players.values()) {
       const sw = getWeapon(e.weapon);
       p.push({
-        i: e.id, x: +e.x.toFixed(2), y: +e.y.toFixed(2), z: +e.z.toFixed(2),
+        i: e.id, tm: e.team, x: +e.x.toFixed(2), y: +e.y.toFixed(2), z: +e.z.toFixed(2),
         vx: +e.vx.toFixed(2), vy: +e.vy.toFixed(2), vz: +e.vz.toFixed(2),
         yaw: +e.yaw.toFixed(3), pitch: +e.pitch.toFixed(3),
         hp: Math.round(e.hp), alive: e.alive ? 1 : 0,
@@ -265,6 +303,8 @@ export class GameSim {
     }
     return {
       t: +now.toFixed(3),
+      md: this.mode,
+      ts: [this.teamKills[0], this.teamKills[1]],
       startsIn: +Math.max(0, this.startsIn).toFixed(2),
       tl: +Math.max(0, this.timeLeft).toFixed(2),
       p,
@@ -341,14 +381,20 @@ export class GameSim {
     if (this.endAt !== null) return;
     const list = this.results();
     this.winnerId = list.length ? list[0].id : null;
+    if (this.mode === 'tdm') {
+      const [a, b] = this.teamKills;
+      this.winnerTeam = a === b ? null : (a > b ? 0 : 1);
+      const top = this.winnerTeam === null ? null : list.find((r) => r.team === this.winnerTeam);
+      this.winnerId = top ? top.id : null;
+    }
     this.endReason = 'time';
     this.endAt = this.now + 1.5;
-    this.events.push({ type: 'timeUp', winnerId: this.winnerId });
+    this.events.push({ type: 'timeUp', winnerId: this.winnerId, winnerTeam: this.winnerTeam });
   }
 
   results() {
     return [...this.players.values()]
-      .map((e) => ({ id: e.id, pid: e.pid, name: e.name, isBot: e.isBot, kills: e.kills, deaths: e.deaths, hsKills: e.hsKills, bestStreak: e.bestStreak }))
+      .map((e) => ({ id: e.id, pid: e.pid, name: e.name, isBot: e.isBot, team: e.team, kills: e.kills, deaths: e.deaths, hsKills: e.hsKills, bestStreak: e.bestStreak }))
       .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.name.localeCompare(b.name));
   }
 
@@ -357,6 +403,19 @@ export class GameSim {
     this.endEmitted = true;
     this.ended = true;
     const results = this.results();
+    if (this.mode === 'tdm') {
+      let winnerTeam = this.endReason === 'kills' ? this.winnerTeam : null;
+      if (this.endReason !== 'kills') {
+        const [a, b] = this.teamKills;
+        winnerTeam = a === b ? null : (a > b ? 0 : 1);
+      }
+      const top = winnerTeam === null ? null : results.find((r) => r.team === winnerTeam);
+      const winnerId = top ? top.id : null;
+      this.winnerId = winnerId; this.winnerTeam = winnerTeam;
+      const rows = results.map((r) => ({ ...r, winner: winnerTeam !== null && r.team === winnerTeam }));
+      this.events.push({ type: 'end', results: rows, winnerId, winnerTeam, teamScores: [...this.teamKills], reason: this.endReason || 'time' });
+      return;
+    }
     let winnerId = this.winnerId;
     if (winnerId === null) winnerId = results.length ? results[0].id : null;
     else {
@@ -692,7 +751,7 @@ export class GameSim {
       const [ax, , az] = this.aimVector(e.yaw, 0);
       const hits = [];
       for (const o of this.players.values()) {
-        if (!o.alive || o.id === e.id) continue;
+        if (!o.alive || !this.isEnemy(e, o)) continue;
         const dx = o.x - e.x, dz = o.z - e.z;
         const d = Math.hypot(dx, dz);
         if (d > range + 0.5) continue;
@@ -779,7 +838,7 @@ export class GameSim {
       const range = w.seekerRange || 80;
       let best = null, bestScore = Infinity;
       for (const o of this.players.values()) {
-        if (!o.alive || o.id === e.id) continue;
+        if (!o.alive || !this.isEnemy(e, o)) continue;
         const dx = o.x - box0, dy = (o.y + 1.1) - boy0, dz = o.z - boz0;
         const d = Math.hypot(dx, dy, dz);
         if (d < 1.5 || d > range) continue;
@@ -825,7 +884,7 @@ export class GameSim {
       const range = w.altRange || 160;
       let best = null, bestScore = Infinity;
       for (const o of this.players.values()) {
-        if (!o.alive || o.id === e.id) continue;
+        if (!o.alive || !this.isEnemy(e, o)) continue;
         const dx = o.x - box0, dy = (o.y + 1.3) - boy0, dz = o.z - boz0;
         const d = Math.hypot(dx, dy, dz);
         if (d < 1.5 || d > range) continue;
@@ -943,7 +1002,7 @@ export class GameSim {
       const limit = Math.min(w.range, wallD);
       const candidates = [];
       for (const o of this.players.values()) {
-        if (!o.alive || o.id === e.id) continue;
+        if (!o.alive || !this.isEnemy(e, o)) continue;
         const tdx = o.x - ox, tdy = o.y + 0.9 - oy, tdz = o.z - oz;
         const along = tdx * dx + tdy * dy + tdz * dz;
         if (along < -1 || along > w.range + 1.5) continue;
@@ -1011,7 +1070,7 @@ export class GameSim {
       if (w.nearMissSlow) {
         const maxL = Math.min(w.range, r.wallD);
         for (const o of this.players.values()) {
-          if (!o.alive || o.id === e.id) continue;
+          if (!o.alive || !this.isEnemy(e, o)) continue;
           if (target && target.o === o && target.t < maxL) continue;
           const t = clamp((o.x - ox) * r.dx + (o.y + 0.9 - oy) * r.dy + (o.z - oz) * r.dz, 0, maxL);
           if (t < 0.6 || t > maxL - 0.25) continue;
@@ -1040,6 +1099,7 @@ export class GameSim {
   // ------------------------------------------------------------------ damage / kills
   applyDamage(target, amount, attacker, wname, head, source) {
     if (!target || !target.alive || amount <= 0) return { dmg: 0, killed: false };
+    if (attacker && attacker.id !== target.id && !this.isEnemy(attacker, target)) return { dmg: 0, killed: false };
     if (this.now < target.protectedUntil) return { dmg: 0, killed: false };
     const dealt = Math.min(target.hp, amount);
     target.hp -= amount;
@@ -1078,7 +1138,12 @@ export class GameSim {
         killer.ammo = Math.min(kw.mag, killer.ammo + add);
         if (killer.ammo > before) this.events.push({ type: 'refill', id: killer.id, am: killer.ammo, add: killer.ammo - before });
       }
-      if (this.endAt === null && killer.kills >= this.targetKills) {
+      if (this.mode === 'tdm') {
+        this.teamKills[killer.team]++;
+        if (this.endAt === null && this.teamKills[killer.team] >= this.targetKills) {
+          this.endReason = 'kills'; this.winnerTeam = killer.team; this.winnerId = killer.id; this.endAt = this.now + 2.0;
+        }
+      } else if (this.endAt === null && killer.kills >= this.targetKills) {
         this.endReason = 'kills';
         this.winnerId = killer.id;
         this.endAt = this.now + 2.0;
@@ -1131,7 +1196,7 @@ export class GameSim {
         if (!tgt || !tgt.alive) {
           tgt = null; let bd = p.kind === 'curve' ? 30 : 42;
           for (const o of this.players.values()) {
-            if (!o.alive || o.id === p.owner) continue;
+            if (!o.alive || !this.isEnemy(this.players.get(p.owner), o)) continue;
             const d = Math.hypot(o.x - p.x, o.y + 1 - p.y, o.z - p.z);
             if (d < bd) { bd = d; tgt = o; p.targetId = o.id; }
           }
@@ -1185,6 +1250,7 @@ export class GameSim {
         if (!hit) {
           for (const e of this.players.values()) {
             if (!e.alive || e.id === p.owner) continue;
+            if (!this.isEnemy(this.players.get(p.owner), e)) continue;
             const pad = isCurve ? 0.85 : 0.72;
             const dxs = p.x - prevX, dzs = p.z - prevZ;
             const l2 = dxs * dxs + dzs * dzs;
@@ -1301,6 +1367,7 @@ export class GameSim {
       if (d > radius + 1.0) continue;
       const fall = clamp(1 - Math.max(0, d - 0.5) / Math.max(0.1, radius - 0.5), 0, 1);
       const isSelf = e.id === p.owner;
+      if (!isSelf && !this.isEnemy(owner, e)) continue;
       const nd = Math.max(d, 0.45);
       let nx = dx / nd, ny = dy / nd, nz = dz / nd;
       if (d < 0.55) ny = 1;
@@ -1339,7 +1406,7 @@ export class GameSim {
       let best = null, bestScore = 1e9;
       const fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw);
       for (const o of this.players.values()) {
-        if (!o.alive || o.id === b.id) continue;
+        if (!o.alive || !this.isEnemy(b, o)) continue;
         const dx = o.x - b.x, dz = o.z - b.z;
         const d = Math.hypot(dx, dz) + Math.abs(o.y - b.y) * 0.5;
         if (d > 52) continue;

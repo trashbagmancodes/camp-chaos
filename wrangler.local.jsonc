@@ -10,6 +10,7 @@
   },
   "vars": {
     "APP_ORIGIN": "http://127.0.0.1:8787",
+    "OWNER_USERNAME": "siteboss",
     "FREEBUFF_CLIENT_ID": "local-test-client",
     "FREEBUFF_ISSUER": "https://freebuff.com/oidc"
   },

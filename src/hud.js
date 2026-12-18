@@ -1,6 +1,7 @@
 // HUD DOM construction, minimap base, briefings and result cards. No Three.js here.
 import { getMap } from '../shared/maps.js';
 import { getCosmetic } from '../shared/cosmetics.js';
+import { TEAM_NAMES } from '../shared/sim.js';
 
 export function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -31,7 +32,7 @@ export function buildHudDom(hud, playerName) {
   <div id="tags"></div>
   <div id="hud-top">
     <div class="hud-chip hud-left"><span class="chip-k">YOUR KILLS</span><b id="hud-kills">0</b><span class="chip-goal">/ <span id="hud-goal">25</span></span></div>
-    <div id="hud-timer-wrap"><div id="hud-match">FOB DUSTBOWL</div><div id="hud-timer">5:00</div><div id="hud-objective">FIRST TO <b id="hud-objective-k">25</b> KILLS</div></div>
+    <div id="hud-timer-wrap"><div id="hud-match">FOB DUSTBOWL</div><div id="hud-timer">5:00</div><div id="hud-objective">FIRST TO <b id="hud-objective-k">25</b> KILLS</div><div id="hud-teamscore"></div></div>
     <div class="hud-chip hud-right"><span class="chip-k">ALIVE</span><b id="hud-alive">1</b><span class="chip-goal">/ <span id="hud-total">1</span></span></div>
   </div>
   <div id="minimap-wrap"><canvas id="minimap" width="180" height="180"></canvas><div class="mm-label">SECTOR MAP</div></div>
@@ -48,7 +49,7 @@ export function buildHudDom(hud, playerName) {
   <div id="scoreboard"></div>
   <div id="hud-hint">TAB scores · Q alt-fire · E swap · V 1st/3rd view · ESC pause</div>
   <div id="hud-toast"></div>`;
-  const ids = ['hud-kills', 'hud-goal', 'hud-timer', 'hud-match', 'hud-objective-k', 'hud-alive', 'hud-total', 'minimap', 'killfeed', 'streak', 'scope', 'scope-info', 'crosshair', 'hitmarker', 'reload-ui', 'reload-fill', 'prompt', 'hp-num', 'hp-fill', 'hud-name', 'hud-weapon', 'hud-health', 'wp-class', 'wp-name', 'wp-ammo', 'wp-reserve', 'wp-fill', 'wp-status', 'wp-alt', 'death', 'death-title', 'death-sub', 'death-timer', 'scoreboard', 'tags', 'hud-damage', 'hud-vignette', 'hud-toast', 'hud-hint', 'hud-timer-wrap'];
+  const ids = ['hud-kills', 'hud-goal', 'hud-timer', 'hud-match', 'hud-objective', 'hud-objective-k', 'hud-teamscore', 'hud-alive', 'hud-total', 'minimap', 'killfeed', 'streak', 'scope', 'scope-info', 'crosshair', 'hitmarker', 'reload-ui', 'reload-fill', 'prompt', 'hp-num', 'hp-fill', 'hud-name', 'hud-weapon', 'hud-health', 'wp-class', 'wp-name', 'wp-ammo', 'wp-reserve', 'wp-fill', 'wp-status', 'wp-alt', 'death', 'death-title', 'death-sub', 'death-timer', 'scoreboard', 'tags', 'hud-damage', 'hud-vignette', 'hud-toast', 'hud-hint', 'hud-timer-wrap'];
   const refs = {};
   for (const id of ids) refs[id] = hud.querySelector('#' + id);
   return refs;
@@ -92,19 +93,26 @@ export function buildMinimapBase(mapId, size = 180) {
   return c;
 }
 
-export function briefingHtml({ mapId, mode, players, targetKills, duration, startsIn, roomName }) {
+export function briefingHtml({ mapId, mode, players, targetKills, duration, startsIn, roomName, matchMode }) {
   const map = getMap(mapId);
-  const roster = players.map((p) => `<span class="roster-chip ${p.isBot ? 'bot' : 'human'}">${swatch(p.cos)}${esc(p.name)}</span>`).join('');
+  const tdm = matchMode === 'tdm';
+  const chip = (p) => `<span class="roster-chip ${p.isBot ? 'bot' : 'human'}">${swatch(p.cos)}${esc(p.name)}</span>`;
+  const roster = tdm
+    ? [0, 1].map((t) => `<div class="roster-row"><span class="team-label t${t}">${TEAM_NAMES[t]}</span>${players.filter((p) => (p.team ?? 0) === t).map(chip).join('')}</div>`).join('')
+    : `<div class="roster-row">${players.map(chip).join('')}</div>`;
+  const bots = players.filter((p) => p.isBot).length;
+  const objective = tdm ? `First team to ${targetKills} kills` : `First to ${targetKills} kills`;
+  const squad = tdm ? `4v4 (${bots} bots)` : `${players.length} (${bots} bots)`;
   return `<div class="modal-card briefing-card">
-    <div class="eyebrow">${mode === 'offline' ? 'OFFLINE FIELD EXERCISE' : 'LIVE DEPLOYMENT'} · ${esc(roomName || 'CAMP CHAOS')}</div>
+    <div class="eyebrow">${mode === 'offline' ? 'OFFLINE FIELD EXERCISE' : 'LIVE DEPLOYMENT'} · ${tdm ? 'TEAM DEATHMATCH' : 'FREE-FOR-ALL'} · ${esc(roomName || 'CAMP CHAOS')}</div>
     <h2>${esc(map.name)}</h2>
     <p class="modal-blurb">${esc(map.blurb)}</p>
     <div class="brief-stats">
-      <div><span>OBJECTIVE</span><b>First to ${targetKills} kills</b></div>
+      <div><span>OBJECTIVE</span><b>${objective}</b></div>
       <div><span>TIME LIMIT</span><b>${fmtTime(duration)}</b></div>
-      <div><span>SQUAD SIZE</span><b>${players.length} (${players.filter((p) => p.isBot).length} bots)</b></div>
+      <div><span>SQUAD SIZE</span><b>${squad}</b></div>
     </div>
-    <div class="roster-row">${roster}</div>
+    ${roster}
     <div class="controls-grid">
       <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</span><span><kbd>Mouse</kbd> aim · <kbd>LMB</kbd> fire · <kbd>RMB</kbd> aim down sights</span>
       <span><kbd>Space</kbd> jump</span><span><kbd>Shift</kbd> sprint · <kbd>R</kbd> reload · <kbd>E</kbd> swap weapon</span>
@@ -115,26 +123,36 @@ export function briefingHtml({ mapId, mode, players, targetKills, duration, star
   </div>`;
 }
 
-export function resultsHtml({ results, winnerId, reason, reward, coins, mode, isHost, targetKills, mapId }) {
+export function resultsHtml({ results, winnerId, reason, reward, coins, mode, isHost, targetKills, mapId, matchMode, winnerTeam, teamScores }) {
   const map = getMap(mapId);
+  const tdm = matchMode === 'tdm';
   const winner = results.find((r) => r.id === winnerId) || results[0];
-  const rows = results.map((r, i) => `<tr class="${r.id === winnerId ? 'winner' : ''}">
+  const teamWin = tdm && (winnerTeam === 0 || winnerTeam === 1);
+  const scores = Array.isArray(teamScores) ? teamScores : [0, 1].map((t) => results.filter((r) => (r.team ?? 0) === t).reduce((n, r) => n + (r.kills || 0), 0));
+  const isWinnerRow = (r) => (tdm ? !!(teamWin && r.team === winnerTeam) : (r.id === winnerId || !!r.winner));
+  const rows = results.map((r, i) => `<tr class="${isWinnerRow(r) ? 'winner' : ''}">
       <td class="rk">${i + 1}</td>
+      ${tdm ? `<td><span class="team-label t${r.team ?? 0}">${TEAM_NAMES[r.team ?? 0]}</span></td>` : ''}
       <td class="nm">${esc(r.name)}${r.isBot ? ' <em>BOT</em>' : ''}</td>
       <td>${r.kills}</td><td>${r.deaths}</td><td>${r.hsKills ?? 0}</td><td>×${r.bestStreak ?? 0}</td>
     </tr>`).join('');
-  const reasonText = reason === 'time' ? 'Time expired — highest kill count takes it.' : 'Kill target reached. Paperwork filed.';
+  const reasonText = tdm
+    ? (reason === 'time' ? 'Time expired — the team with more kills takes it.' : 'Team kill target reached. Paperwork filed.')
+    : (reason === 'time' ? 'Time expired — highest kill count takes it.' : 'Kill target reached. Paperwork filed.');
+  const title = tdm ? (teamWin ? `${TEAM_NAMES[winnerTeam]} WINS` : 'DRAW') : (winner ? `${esc(winner.name)} WINS` : 'DRAW');
+  const scoreLine = tdm ? `<div class="result-teamscore"><span class="team-label t0">ALPHA · ${scores[0]}</span><b>VS</b><span class="team-label t1">BRAVO · ${scores[1]}</span></div>` : '';
   let actions = '';
   if (mode === 'offline') actions = `<button class="btn btn-primary" id="btn-again">PLAY AGAIN</button><button class="btn btn-ghost" id="btn-menu">MAIN MENU</button>`;
   else if (isHost) actions = `<button class="btn btn-primary" id="btn-rematch">BACK TO LOBBY</button><button class="btn btn-ghost" id="btn-menu">LEAVE LOBBY</button>`;
   else actions = `<span class="wait-note">Waiting for the host to call a rematch…</span><button class="btn btn-ghost" id="btn-menu">LEAVE LOBBY</button>`;
   return `<div class="modal-card results-card">
-    <div class="eyebrow">AFTER-ACTION REPORT · ${esc(map.name)}</div>
-    <h2 class="winner-line">${winner ? `${esc(winner.name)} WINS` : 'DRAW'}</h2>
+    <div class="eyebrow">AFTER-ACTION REPORT · ${esc(map.name)} · ${tdm ? 'TEAM DEATHMATCH 4v4' : 'FREE-FOR-ALL'}</div>
+    <h2 class="winner-line">${title}</h2>
     <p class="modal-blurb">${reasonText}</p>
+    ${scoreLine}
     <div class="payout-row"><span class="payout-badge">+${reward} CREDITS</span><span class="payout-note">Balance: ${coins} · Kills pay 8, winner bonus 160, participation 25</span></div>
     <div class="result-table-wrap"><table class="result-table">
-      <thead><tr><th>#</th><th>CALLSIGN</th><th>KILLS</th><th>DEATHS</th><th>HEADSHOTS</th><th>BEST STREAK</th></tr></thead>
+      <thead><tr><th>#</th>${tdm ? '<th>TEAM</th>' : ''}<th>CALLSIGN</th><th>KILLS</th><th>DEATHS</th><th>HEADSHOTS</th><th>BEST STREAK</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
     <div class="modal-actions">${actions}</div>
