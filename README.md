@@ -79,28 +79,31 @@ npm start         # http://localhost:3000
 
 `npm run validate` runs the map sanity checks. `npm run build` is only needed after changing files in `src/`, `shared/` or `worker/`. It builds `public/index.html`, `CampChaos-Standalone.html` and `dist/worker.js`.
 
+The Node server (`npm start`) has the full feature set: guest sessions, username accounts, menu chat with strikes/ban/unban, friends, FFA and 4v4 TDM lobbies, and realtime over WebSocket on the same port (`/api/realtime`). It saves its data in `DATA_DIR/chaos.json`.
+
 ### Live version (Sites Worker)
 
 The live site runs on a Cloudflare Worker (`worker/index.js`) with D1 for lobbies, guest sessions, accounts, chat and friends, static assets from `public/`, and realtime rooms. It deploys with `sites.manifest.json` (`npm run build` first so `dist/worker.js` exists). The Worker creates its tables on first use (`ensureSchema`) and adds the new TDM columns to existing tables.
 
 - Local Worker test: start the realtime helper (`npx wrangler dev --local -c freebuff-realtime/wrangler.jsonc --ip 0.0.0.0 --port 8788 --inspector-port 9230`) and the app (`npx wrangler dev --local -c wrangler.local.jsonc --ip 0.0.0.0 --port 3028 --inspector-port 9229`).
 - Worker tests (need the local Worker on `http://127.0.0.1:3028`): `node tools/guest-test.mjs` (guest lobbies and realtime), `node tools/social-test.mjs` (accounts, chat strikes/ban/unban, friends, TDM lobbies, realtime chat).
+- Node server tests (Railway path): start it with `PORT=3100 DATA_DIR=/tmp/chaos-node-test npm start`, then run `node tools/node-test.mjs` (76 checks: static client, accounts, chat strikes/ban/unban, friends, TDM lobby, realtime chat and lobby events).
 - Simulation tests: `node tools/sim-test.mjs` (free-for-all and guns), `node tools/tdm-test.mjs` (4v4 fill, friendly fire off, team wins, time limit).
 
-**Owner (who can unban):** by default the first account registered on a deployment becomes the owner. To pick the owner by name instead, set the Worker variable `OWNER_USERNAME` to the wanted username (it must be a valid, non-reserved username such as `siteboss`; reserved names like `owner` and `admin` cannot be registered). In `wrangler.local.jsonc`, `OWNER_USERNAME` is `siteboss`, and `tools/social-test.mjs` uses that account.
+**Owner (who can unban):** by default the first account registered on a deployment becomes the owner. To pick the owner by name instead, set the `OWNER_USERNAME` variable (Worker variable on Sites, environment variable on Railway/Node) to the wanted username (it must be a valid, non-reserved username such as `siteboss`; reserved names like `owner` and `admin` cannot be registered). In `wrangler.local.jsonc`, `OWNER_USERNAME` is `siteboss`, and `tools/social-test.mjs` uses that account.
 
 `tools/local-worker.js` is a local-only test wrapper. It fakes the user and proxies realtime rooms. Do not deploy it.
 
 ## Deploy to Railway
 
-Railway is an optional alternative to the live Sites Worker.
+Railway is an alternative to the live Sites Worker. It runs `server.js` with the same features.
 
-1. Create a new Railway project and choose **Deploy from repo** or upload this folder (or use the Railway CLI: `railway up` from inside the unzipped folder).
+1. Create a new Railway project and choose **Deploy from repo** (connect this GitHub repo, branch `main`) or upload this folder (or use the Railway CLI: `railway up` from inside the unzipped folder).
 2. Railway reads `railway.json`:
    - builder: Nixpacks (`npm ci` / `npm install`, then `npm start`)
    - start command: `npm start`
    - health check: `/health`
-3. Railway sets `PORT` automatically; the server listens on `0.0.0.0:$PORT` and serves HTTP + WebSocket (`/ws`) on the same port.
+3. Railway sets `PORT` automatically; the server listens on `0.0.0.0:$PORT` and serves HTTP, the `/api/*` routes and realtime WebSocket (`/api/realtime`) on the same port.
 4. Open the generated domain, enable **Public Networking** if Railway asks, and share the URL.
 
 `public/index.html` is already built and included, so the deploy does not need a build step. If you want Railway to rebuild on deploy, add `npm run build` as a build command; `esbuild` is in devDependencies for that.
@@ -110,16 +113,17 @@ Railway is an optional alternative to the live Sites Worker.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PORT` | `3000` | HTTP + WebSocket port (Railway sets this) |
-| `DATA_DIR` | `./data` | Folder for `profiles.json` (coins, owned items, equipped loadout) |
+| `DATA_DIR` | `./data` | Folder for `chaos.json` (accounts, sessions, chat, strikes, friends, lobbies) |
+| `OWNER_USERNAME` | (first account) | Optional: username that gets owner powers (unban chat) |
 
-Sites Worker variable (optional): `OWNER_USERNAME` — the username that gets owner powers (unban chat). If it is not set, the first registered account becomes the owner.
+Sites Worker variable (optional): `OWNER_USERNAME` — the username that gets owner powers (unban chat). If it is not set, the first registered account becomes the owner. The same rule applies on the Node server.
 
-**Note on saves:** profiles are stored in `DATA_DIR/profiles.json` on the local filesystem. On Railway, attach a volume mounted at `/data` and set `DATA_DIR=/data` if you want purchases and credits to survive redeploys. Without a volume, profiles reset when the container is replaced. Identity is a random player id kept in the browser's `localStorage` — no passwords, no accounts.
+**Note on saves:** accounts, sessions, chat history, strikes, friends and lobbies are stored in `DATA_DIR/chaos.json` on the Node server. On Railway, attach a volume mounted at `/data` and set `DATA_DIR=/data` if you want that data to survive redeploys. Without a volume, it resets when the container is replaced. Credits and cosmetics stay in the browser's `localStorage`.
 
 ## Project layout
 
 ```
-server.js              Node HTTP + WebSocket server, lobbies, profiles, rewards
+server.js              Node HTTP + WebSocket server (Railway): static client, accounts, chat, friends, lobbies, realtime hub
 worker/index.js        Sites Worker: static assets, guest sessions, accounts, D1 lobbies, chat, friends, realtime tickets
 freebuff-realtime/     Realtime room helper used by the Sites Worker
 shared/                Code used by both server and browser
@@ -142,7 +146,7 @@ CampChaos-Standalone.html  Same single file for opening directly in a browser
 dist/worker.js         Built Worker (made by npm run build)
 sites.manifest.json    Sites deploy manifest
 wrangler.local.jsonc   Local Wrangler config for the Worker
-tools/                 Map validator, simulation tests, local Worker wrapper, guest and social Worker tests
+tools/                 Map validator, simulation tests, local Worker wrapper, guest/social Worker tests, Node server test
 railway.json           Railway deploy config
 ```
 
@@ -150,8 +154,8 @@ railway.json           Railway deploy config
 
 - Built and tuned for desktop browsers with mouse + keyboard. No touch controls.
 - Requires WebGL 2. If the 3D view fails to start, update your browser or enable hardware acceleration.
-- Accounts, chat, bans and friends live on the Sites Worker only; the optional Node server and the standalone file keep guest/offline play. There is no in-match chat: the CHAT tab is in the main menu. Chat history keeps the latest 200 messages.
+- Accounts, chat, bans, friends and online lobbies work on both the Sites Worker and the Node/Railway server. The standalone file keeps guest/offline play. There is no in-match chat: the CHAT tab is in the main menu. Chat history keeps the latest 200 messages.
 - Accounts are app-local (username and password), not Freebuff sign-in. Passwords are stored as salted PBKDF2-SHA256 hashes. There is no password reset or email.
 - Chat bans last 30 days and only block sending chat messages. The owner can lift a ban early. The ban list shows only active bans.
-- On the live site, a guest cookie identifies each browser and lobbies, accounts, chat and friends are stored in D1; lobbies close when empty. The self-hosted Node server keeps lobbies in memory.
+- On the live site, a guest cookie identifies each browser and lobbies, accounts, chat and friends are stored in D1; lobbies close when empty. On the Node/Railway server the same data is stored in `DATA_DIR/chaos.json` and realtime runs on the same port.
 - Match duration is 5 minutes; kill target choices are 15, 25 and 40.
