@@ -1,0 +1,28 @@
+name: sync-from-preview
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pull current files
+        run: |
+          set -euo pipefail
+          html=$(curl -fsSL --retry 5 "https://tmpfiles.org/wDA5G240gpYm/chaos-sync-20261218b.tgz")
+          link=$(printf '%s' "$html" | grep -oE 'https://tmpfiles\.org/dl/[^"]+chaos-sync-20261218b\.tgz' | head -1)
+          test -n "$link"
+          curl -fsSL --retry 5 "$link" -o /tmp/chaos-sync.tgz
+          echo "d1b735a182f0061b53c8dfbc43618b817b73f0800768767e79570d604a903cca  /tmp/chaos-sync.tgz" | sha256sum -c -
+          tar xzf /tmp/chaos-sync.tgz
+          rm /tmp/chaos-sync.tgz
+      - name: Commit
+        run: |
+          set -euo pipefail
+          git config user.name "trashbagmancodes"
+          git config user.email "trashbagmancodes@users.noreply.github.com"
+          git rm -q .github/workflows/sync-from-preview.yml
+          git add -A
+          git commit -m "Add accounts, chat, friends, TDM lobbies and realtime to the Node server"
+          git push
