@@ -1,0 +1,28 @@
+name: sync-from-preview
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pull current files
+        run: |
+          set -euo pipefail
+          html=$(curl -fsSL --retry 5 "https://tmpfiles.org/wZA1GXkWOKm1/chaos-sync-20261218.tgz")
+          link=$(printf '%s' "$html" | grep -oE 'https://tmpfiles\.org/dl/[^"]+chaos-sync-20261218\.tgz' | head -1)
+          test -n "$link"
+          curl -fsSL --retry 5 "$link" -o /tmp/chaos-sync.tgz
+          echo "ce8b58e83a5037e7e0a86a2bdc4e117d9bd5b487a34d3b2f2f1d8ea4aed3ba15  /tmp/chaos-sync.tgz" | sha256sum -c -
+          tar xzf /tmp/chaos-sync.tgz
+          rm /tmp/chaos-sync.tgz
+      - name: Commit
+        run: |
+          set -euo pipefail
+          git config user.name "trashbagmancodes"
+          git config user.email "trashbagmancodes@users.noreply.github.com"
+          git rm -q .github/workflows/sync-from-preview.yml
+          git add -A
+          git commit -m "Add 4v4 TDM, accounts, profile, friends, and menu chat"
+          git push
